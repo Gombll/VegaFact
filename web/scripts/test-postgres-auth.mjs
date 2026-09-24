@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import pg from 'pg';
+const database=process.env.VEGA_PG_TEST_DATABASE;
+if(!/^vegafact_test_[a-f0-9]{32}$/.test(database||''))throw new Error('Only a disposable test database is allowed.');
+const admin=new pg.Client({database});await admin.connect();
+const role='auth_test_'+randomUUID().replaceAll('-',''),password=randomUUID().replaceAll('-','');
+let runtime;
+try{
+ await admin.query('TRUNCATE vega.company_registry,vega.account CASCADE');
+ await admin.query(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${password}'; GRANT USAGE ON SCHEMA vega TO ${role}; GRANT EXECUTE ON FUNCTION vega.auth_service(text,jsonb) TO ${role}`);
+ process.env.DATABASE_URL=`postgresql://${role}:${password}@${process.env.PGHOST}:${process.env.PGPORT}/${database}`;
+ const {access}=await import('../server/postgres-auth.ts');
+ const {pool,authService,tokenHash}=await import('../server/db.ts');runtime=pool();
+ assert.equal((await authService('status')).setupNeeded,true);
+ const original='Prueba-segura-12345',updated='Nueva-prueba-54321';
+ const token=await access({action:'setup',name:'Owner',email:'owner@example.invalid',password:original},new Headers());
+ assert.equal((await authService('status')).setupNeeded,false);
+ const headers=new Headers({cookie:'vega_session='+token});
+ const session=await authService('session',{token:tokenHash(headers)});assert.ok(session.account);assert.ok(session.company);
+ await assert.rejects(access({action:'login',email:'owner@example.invalid',password:'incorrecta'},new Headers()),/incorrectos/);
+ const login=await access({action:'login',email:'owner@example.invalid',password:original},new Headers());assert.ok(login);
+ await assert.rejects(access({action:'switch',company:'not-authorized'},headers));
+ const changed=await access({action:'password',target:'owner',currentPassword:original,password:updated},headers);assert.equal(changed,'');
+ assert.deepEqual(await authService('session',{token:tokenHash(headers)}),{});
+ const next=await access({action:'login',email:'owner@example.invalid',password:updated},new Headers());assert.ok(next);
+ const nextHeaders=new Headers({cookie:'vega_session='+next});await access({action:'logout'},nextHeaders);
+ assert.deepEqual(await authService('session',{token:tokenHash(nextHeaders)}),{});
+ await assert.rejects(runtime.query('SELECT * FROM vega.auth_credential'),/permission denied/);
+ console.log('PASS: PostgreSQL bootstrap, password verification/change, company authorization, session revocation, logout and secret protection.');
+}finally{if(runtime)await runtime.end();await admin.query(`DROP OWNED BY ${role}; DROP ROLE IF EXISTS ${role}`);await admin.end();}

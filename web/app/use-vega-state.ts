@@ -1,0 +1,246 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type {
+  Operations,
+  Bottle,
+  Client,
+  Rental,
+  Sale,
+} from '@/lib/operations';
+export type Snapshot = {
+  evidence: { id: string; delivery: string; receiver: string; note: string; created: string; actor: string; photo: number; signature: number }[];
+  drivers: { id: string; name: string; doc: string; phone: string; license: string }[];
+  routes: { id: string; driver: string; date: string; vehicle: string; note: string; state: string; started: string | null; closed: string | null }[];
+  routeStops: { id: string; route: string; delivery: string; position: number }[];
+  warehouses: { id: string; name: string; address: string }[];
+  warehouseStock: { warehouse: string; product: string; quantity: number }[];
+  transfers: { id: string; origin: string; destination: string; product: string; quantity: number; date: string; note: string; actor: string }[];
+  suppliers: { id: string; doc: string; name: string; contact: string; address: string; email: string }[];
+  purchases: { id: string; supplierId: string; supplier: string; reference: string; date: string; due: string; state: string; note: string; cancelReason: string | null; subtotal: number; tax: number; total: number; paid: number }[];
+  purchaseLines: { id: string; purchase: string; product: string; description: string; quantity: number; price: number; total: number }[];
+  purchasePayments: { id: string; purchase: string; amount: number; date: string; method: string; reference: string }[];
+  guaranteeTransactions: {
+    id: string;
+    guarantee: string;
+    kind: string;
+    amount: number;
+    payment: string | null;
+    method: string;
+    date: string;
+    note: string;
+    actor: string;
+    sale: string | null;
+  }[];
+  penaltyCharges: {
+    id: string;
+    delivery: string;
+    sale: string;
+    reason: string;
+    state: string;
+    total: number;
+  }[];
+  cashSessions: {
+    id: string;
+    date: string;
+    opened: string;
+    closed: string | null;
+    opening: number;
+    expected: number | null;
+    counted: number | null;
+    balance: number;
+    note: string;
+    actor: string;
+  }[];
+  cashEntries: {
+    id: string;
+    session: string;
+    amount: number;
+    kind: string;
+    source: string;
+    note: string;
+    created: string;
+  }[];
+  cancellations: {
+    id: string;
+    sale: string;
+    reason: string;
+    date: string;
+    restoreStock: number;
+    actor: string;
+  }[];
+  refunds: {
+    id: string;
+    sale: string;
+    amount: number;
+    date: string;
+    method: string;
+    reference: string;
+  }[];
+  rentalCharges: {
+    id: string;
+    rental: string;
+    sale: string;
+    start: string;
+    end: string;
+    policy: string;
+    total: number;
+    final: number;
+    state: string;
+  }[];
+  documents: {
+    id: string;
+    kind: string;
+    sourceId: string;
+    filename: string;
+    created: string;
+  }[];
+  revision: number;
+  user: { id: string; name: string; email: string; role: string };
+  pages: string[];
+  actions: string[];
+  bottles: Bottle[];
+  clients: Client[];
+  rentals: Rental[];
+  sales: Sale[];
+  quotes: Sale[];
+  ops: Operations;
+  audit: { id: string; actor: string; action: string; date: string }[];
+};
+export type Command = (
+  action: string,
+  data: Record<string, unknown>,
+) => Promise<void>;
+const empty: Snapshot = {
+  evidence: [],
+  drivers: [], routes: [], routeStops: [],
+  warehouses: [], warehouseStock: [], transfers: [],
+  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [],
+  guaranteeTransactions: [],
+  penaltyCharges: [],
+  cashSessions: [],
+  cashEntries: [],
+  cancellations: [],
+  refunds: [],
+  rentalCharges: [],
+  documents: [],
+  revision: 0,
+  user: { id: '', name: '', email: '', role: '' },
+  pages: [],
+  actions: [],
+  bottles: [],
+  clients: [],
+  rentals: [],
+  sales: [],
+  quotes: [],
+  audit: [],
+  ops: {
+    products: [],
+    movements: [],
+    payments: [],
+    guarantees: [],
+    orders: [],
+    deliveries: [],
+    history: [],
+    users: [],
+    company: {
+      name: 'VegaFact',
+      ruc: '',
+      address: '',
+      warehouse: 'Almacén principal',
+      currency: 'PEN',
+      series: 'F001',
+      tax: 18,
+    },
+  },
+};
+export function useVegaState() {
+  const [state, setState] = useState<Snapshot>(empty),
+    [loading, setLoading] = useState(true),
+    [saving, setSaving] = useState(false),
+    [error, setError] = useState(''),
+    [status, setStatus] = useState(0);
+  const current = useRef(state),
+    inFlight = useRef(false),
+    uncertain = useRef<{
+      id: string;
+      action: string;
+      data: Record<string, unknown>;
+      revision: number;
+    } | null>(null);
+  useEffect(() => {
+    current.current = state;
+  }, [state]);
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await fetch('/api/state', { cache: 'no-store' });
+      const body = (await response.json()) as Snapshot & { error?: string };
+      if (!response.ok) {
+        setStatus(response.status);
+        throw new Error(body.error || 'No se pudo cargar.');
+      }
+      setState(body);
+      setStatus(0);
+      setError('');
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'No se pudo conectar al servidor.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void Promise.resolve().then(reload);
+  }, [reload]);
+  const command: Command = async (action, data) => {
+    if (inFlight.current)
+      throw new Error('Espera a que termine la operación en curso.');
+    if (
+      uncertain.current &&
+      (uncertain.current.action !== action ||
+        JSON.stringify(uncertain.current.data) !== JSON.stringify(data))
+    )
+      throw new Error(
+        'La última operación no fue confirmada. Reintenta el mismo formulario antes de iniciar otra.',
+      );
+    const request = uncertain.current ?? {
+      id: crypto.randomUUID(),
+      action,
+      data,
+      revision: current.current.revision,
+    };
+    uncertain.current = request;
+    inFlight.current = true;
+    setSaving(true);
+    try {
+      let response: Response;
+      try {
+        response = await fetch('/api/commands', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(request),
+        });
+      } catch {
+        response = await fetch('/api/commands', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(request),
+        });
+      }
+      const body = (await response.json()) as Snapshot & { error?: string };
+      if (!response.ok) {
+        if (response.status < 500) uncertain.current = null;
+        if (response.status === 409) await reload();
+        throw new Error(body.error || 'No se pudo guardar.');
+      }
+      uncertain.current = null;
+      setState(body);
+      setError('');
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
+  };
+  return { state, loading, saving, error, status, reload, command };
+}

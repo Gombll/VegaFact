@@ -1,0 +1,61 @@
+# Datos y configuración privada de la instalación local
+.env*
+!.env.example
+/web/.env*
+!/web/.env.example
+/web/data/
+/web/backups/
+/web/tmp/
+/web/.wrangler/
+
+# Dependencias, compilaciones y resultados de pruebas
+/web/node_modules/
+/web/.next/
+/web/.vinext/
+/web/dist/
+/web/out/
+/web/output/
+/web/coverage/
+/web/playwright-report/
+/web/test-results/
+*.tsbuildinfo
+
+# Archivos locales y credenciales
+*.log
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.p8
+*.jks
+*.keystore
+*.dump
+*.backup
+.pgpass
+.npmrc
+.pypirc
+id_rsa*
+id_ed25519*
+**/credentials*.json
+**/secrets*.json
+**/service-account*.json
+/.ssh/
+/.aws/
+.DS_Store
+Thumbs.db
+
+# Exportaciones y herramientas de trabajo
+/vegafact-site.tar.gz
+/.impeccable/
+
+# Skills locales de desarrollo; no son necesarias para ejecutar VegaFact
+/Skills/
+/.agents/
+/skills-lock.json

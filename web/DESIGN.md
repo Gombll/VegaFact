@@ -1,0 +1,2 @@
+# Interface direction
+Operate mode. Daytime office and warehouse use. Deep blue navigation, cool light canvas, cobalt primary actions, white bordered surfaces. Geist text, tabular numerals, consistent line icons. Persistent grouped sidebar, operational tables and cylinder detail sheet. Mobile sidebar drawer. Immediate press feedback and reduced-motion support. No raster assets. Review: source-level verification only; visual browser testing not requested.

@@ -1,0 +1,26 @@
+# Plan de desarrollo operativo
+
+SUNAT se implementará al final, según la prioridad indicada por la empresa.
+
+**PostgreSQL activado (23/09/2026):** esquema, reglas, backend HTTP, autenticación y respaldos usan PostgreSQL. Datos reales y archivos migrados y verificados. Pendiente la interfaz de administración/selección de empresas. Ver `postgres-multiempresa.md`.
+
+1. **Completado: cargos de alquiler.** Períodos vencidos, liquidación parcial al devolver, prevención de duplicados, cuenta por cobrar y PDF.
+2. **Completado: anulación total de documentos internos y reembolsos.** Motivo y responsable, reposición opcional de existencias recibidas, corrección del último cargo de alquiler, pagos conservados, reembolsos parciales/completos y constancia PDF. No incluye notas fiscales ni ajustes parciales de partidas.
+3. **Completado: caja y liquidación de garantías.** Apertura, movimientos manuales, arqueo/cierre inmutable, CSV y acta PDF. Cobros, reembolsos y garantías en efectivo vinculados automáticamente. Aplicación de garantías a deudas, devoluciones parciales y penalidades con cargo explícito e historial.
+4. **Completado: respaldo y acceso local.** Respaldo completo de PostgreSQL y archivos privados con verificación y restauración probada. Correo y contraseña por usuario, configuración inicial del administrador conservando datos, permisos por rol, cierre de sesión y revocación al cambiar contraseñas o restaurar. No incluye recuperación por correo ni autenticación de equipos en red.
+5. **Compras, proveedores y almacenes implementados.** Compras recibidas, cuentas por pagar, pagos parciales vinculados a caja, CSV, PDF y anulación sin pagos. Almacenes con saldos separados y transferencias inmediatas de productos, historial y CSV; operaciones comerciales desde el principal. Pendientes: devoluciones de compras pagadas/parciales, corrección de pagos, órdenes y recepción parcial; selección de almacén en ventas/compras, tránsito y traslado individual de botellas.
+6. **Reparto y evidencia implementados; siguiente: QR y captura directa de firma.** Conductores, rutas, asignación única, orden de visita, inicio, seguimiento, cierre y CSV. Evidencia con receptor, observaciones, fotografía e imagen de firma adjuntas, PDF e historial inmutable. Pendientes: incidencias/reprogramación, QR y firma dibujada en pantalla; ver `reparto.md` y `evidencia-de-entrega.md`.
+7. **Pendiente: reportes ampliados.** Costos/utilidad, XLSX y conciliación financiera.
+8. **Último: SUNAT.** Seguir `plan-sunat.md` cuando se complete la preparación operativa.
+
+## Uso de las anulaciones
+
+Ventas y Cobros separan ahora las operaciones mediante paneles con títulos, iconos y cabeceras: documentos en azul, anulación en rojo suave, dinero pendiente en ámbar e historial en gris. El color acompaña al texto y no es el único indicador. La separación no cambia las reglas de pagos ni anulaciones.
+
+En Ventas o Cobros, abre Anulaciones y reembolsos. Elige el documento, indica si los productos se recibieron físicamente y escribe un motivo. Confirmar elimina el saldo exigible y conserva los importes y pagos como historial. Solo Administrador y Contador pueden anular o registrar reembolsos.
+
+Si hubo pagos, el dinero queda pendiente de devolución. Registra cada reembolso cuando se haya realizado; el sistema no ejecuta transferencias bancarias. El total no puede exceder lo pagado. La constancia se puede guardar, descargar e imprimir.
+
+Los documentos y cargos anulados no se borran ni reactivan. Solo se anula el último cargo vigente de cada alquiler; para corregir uno anterior, se anulan sus sucesores primero. La cotización original permanece vinculada a la venta anulada y no se reconvierte automáticamente. Para reemplazar una venta se registra una nueva.
+
+Los PDF anteriores son copias históricas e inmutables. Genera una nueva versión del comprobante anulado para obtener el título ANULADO y su motivo; las copias descargadas previamente no se modifican.

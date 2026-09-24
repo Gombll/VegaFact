@@ -1,0 +1,41 @@
+'use client';
+import { useEffect, useId, useState } from 'react';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { VegaBrand } from './vega-brand';
+export function LocalLogin({ reload }: { reload: () => Promise<void> }) {
+  const [setup, setSetup] = useState<boolean | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [retry, setRetry] = useState(0);
+  const id = useId();
+  useEffect(() => {
+    let active = true;
+    void fetch('/api/local-auth', { cache: 'no-store' }).then(async (r) => {
+      const data = await r.json() as { setupNeeded: boolean; error?: string };
+      if (!r.ok) throw new Error(data.error || 'No se pudo comprobar el acceso local.');
+      if (active) { setSetup(data.setupNeeded); setError(''); }
+    }).catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : 'Sin conexión.'); });
+    return () => { active = false; };
+  }, [retry]);
+  async function submit(event: React.SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget));
+    if (setup && data.password !== data.confirm) { setError('Las contraseñas no coinciden.'); return; }
+    setBusy(true); setError('');
+    try {
+      const response = await fetch('/api/local-auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: setup ? 'setup' : 'login', email: data.email, name: data.name, password: data.password }) });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error || 'No se pudo iniciar sesión.');
+      await reload();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Error de conexión.'); }
+    finally { setBusy(false); }
+  }
+  return <main className="local-login"><div className="local-login__layout"><aside className="local-login__identity"><VegaBrand /><div><p>Tu operación en orden</p><h2>Ventas, cilindros y caja en un solo lugar.</h2><span>Gestión local para tu empresa de gases.</span></div><small>VegaFact · Acceso seguro</small></aside><section className="panel form-panel"><h1>{setup ? 'Configura tu acceso a VegaFact' : 'Inicia sesión en VegaFact'}</h1><p>{setup ? 'Crea la contraseña del administrador de esta empresa. Tus registros existentes se conservarán.' : 'Utiliza el correo y la contraseña asignados por el administrador.'}</p>
+    {error && <p role="alert" className="rental-charge-error">{error}</p>}
+    {setup === null ? <><p>Comprobando la configuración local…</p><Button onClick={() => setRetry((n) => n + 1)}>Reintentar</Button></> : <form className="record-form" onSubmit={(e) => { void submit(e); }}>
+      {setup && <label htmlFor={id + '-name'}>Nombre del administrador<Input id={id + '-name'} name="name" maxLength={100} autoComplete="name" required disabled={busy} /></label>}
+      <label htmlFor={id + '-email'}>Correo<Input id={id + '-email'} name="email" type="email" maxLength={254} autoComplete="username" required disabled={busy} /></label>
+      <label htmlFor={id + '-password'}>Contraseña<Input id={id + '-password'} name="password" type="password" minLength={setup ? 12 : undefined} maxLength={128} autoComplete={setup ? 'new-password' : 'current-password'} required disabled={busy} /></label>
+      {setup && <label htmlFor={id + '-confirm'}>Repite la contraseña<Input id={id + '-confirm'} name="confirm" type="password" minLength={12} maxLength={128} autoComplete="new-password" required disabled={busy} /></label>}
+      <p className="info-note">{setup ? 'Usa una frase de al menos 12 caracteres y guárdala en un lugar seguro. ' : ''}Datos y documentos guardados en este equipo.</p>
+      <div className="form-actions"><Button type="submit" disabled={busy}>{busy ? 'Verificando…' : setup ? 'Crear acceso y entrar' : 'Entrar'}</Button></div>
+    </form>}
+  </section></div></main>;
+}
