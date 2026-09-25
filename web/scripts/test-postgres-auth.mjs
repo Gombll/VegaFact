@@ -8,9 +8,10 @@ const role='auth_test_'+randomUUID().replaceAll('-',''),password=randomUUID().re
 let runtime;
 try{
  await admin.query('TRUNCATE vega.company_registry,vega.account CASCADE');
- await admin.query(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${password}'; GRANT USAGE ON SCHEMA vega TO ${role}; GRANT EXECUTE ON FUNCTION vega.auth_service(text,jsonb) TO ${role}`);
+ await admin.query(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${password}'; GRANT USAGE ON SCHEMA vega TO ${role}; GRANT EXECUTE ON FUNCTION vega.auth_service(text,jsonb),vega.create_company(jsonb) TO ${role}`);
  process.env.DATABASE_URL=`postgresql://${role}:${password}@${process.env.PGHOST}:${process.env.PGPORT}/${database}`;
  const {access}=await import('../server/postgres-auth.ts');
+ const {createCompany}=await import('../server/companies.ts');
  const {pool,authService,tokenHash}=await import('../server/db.ts');runtime=pool();
  assert.equal((await authService('status')).setupNeeded,true);
  const original='Prueba-segura-12345',updated='Nueva-prueba-54321';
@@ -18,6 +19,23 @@ try{
  assert.equal((await authService('status')).setupNeeded,false);
  const headers=new Headers({cookie:'vega_session='+token});
  const session=await authService('session',{token:tokenHash(headers)});assert.ok(session.account);assert.ok(session.company);
+ const originalCompany=session.company;
+ const input={name:'Empresa de prueba B',ruc:'20100070970',legalName:'Emisor de prueba B',tradeName:'',address:'Dirección ficticia 123',ubigeo:'150101',department:'Lima',province:'Lima',district:'Lima',establishmentCode:'0000'};
+ const created=await createCompany(input,headers);assert.ok(created.id);assert.notEqual(created.id,originalCompany);
+ const selected=await authService('session',{token:tokenHash(headers)});
+ assert.equal(selected.company,created.id);assert.equal(selected.companies.length,2);
+ assert.equal((await admin.query('SELECT legal_name,ubigeo,apifact_issuer_id FROM vega.fiscal_profile WHERE company_id=$1',[created.id])).rows[0].legal_name,input.legalName);
+ assert.equal((await admin.query('SELECT apifact_issuer_id FROM vega.fiscal_profile WHERE company_id=$1',[created.id])).rows[0].apifact_issuer_id,null);
+ await assert.rejects(createCompany(input,headers),/Ya existe una empresa con ese RUC/);
+ await assert.rejects(createCompany({...input,ruc:'20100070971'},headers),/RUC no es válido/);
+ await access({action:'switch',company:originalCompany},headers);
+ assert.equal((await authService('session',{token:tokenHash(headers)})).company,originalCompany);
+ await admin.query("INSERT INTO vega.app_user(company_id,id,name,email,role) VALUES($1,'seller','Seller','seller@example.invalid','Vendedor')",[originalCompany]);
+ const seller=(await admin.query("SELECT id FROM vega.account WHERE email='seller@example.invalid'")).rows[0].id;
+ const sellerToken='a'.repeat(64),sellerHash=(await import('node:crypto')).createHash('sha256').update(sellerToken).digest('hex');
+ await admin.query('INSERT INTO vega.auth_session(token_hash,account_id,company_id,expires_at) VALUES($1,$2,$3,now()+interval \'1 hour\')',[sellerHash,seller,originalCompany]);
+ await assert.rejects(createCompany({...input,ruc:'20100070971'},new Headers({cookie:'vega_session='+sellerToken})),/RUC no es válido/);
+ await assert.rejects(createCompany({...input,ruc:'20100070970'},new Headers({cookie:'vega_session='+sellerToken})),/Solo un administrador/);
  await assert.rejects(access({action:'login',email:'owner@example.invalid',password:'incorrecta'},new Headers()),/incorrectos/);
  const login=await access({action:'login',email:'owner@example.invalid',password:original},new Headers());assert.ok(login);
  await assert.rejects(access({action:'switch',company:'not-authorized'},headers));

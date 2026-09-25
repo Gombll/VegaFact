@@ -1,5 +1,5 @@
 import { AppError, authenticate } from '@/server/core';
-import { database, withRequest } from '@/server/db';
+import { database, requestCompanies, requestCompany, withRequest } from '@/server/db';
 export const dynamic = 'force-dynamic';
 async function handleGET(request: Request) {
   try {
@@ -12,6 +12,8 @@ async function handleGET(request: Request) {
           email: user.email,
           role: user.role,
         },
+        company: requestCompany(),
+        companies: requestCompanies(),
       },
       { headers: { 'Cache-Control': 'no-store' } },
     );

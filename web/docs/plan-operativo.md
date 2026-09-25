@@ -2,7 +2,7 @@
 
 SUNAT se implementará al final, según la prioridad indicada por la empresa.
 
-**PostgreSQL activado (23/09/2026):** esquema, reglas, backend HTTP, autenticación y respaldos usan PostgreSQL. Datos reales y archivos migrados y verificados. Pendiente la interfaz de administración/selección de empresas. Ver `postgres-multiempresa.md`.
+**PostgreSQL y multiempresa activados (24/09/2026):** esquema, reglas, backend HTTP, autenticación y respaldos usan PostgreSQL. Datos reales y archivos migrados y verificados. Administradores pueden crear empresas y los miembros de varias pueden cambiar entre ellas. El perfil fiscal sigue el esquema público de emisor de ApiFact; el enlace y la emisión fiscal quedan para la etapa SUNAT. Ver `postgres-multiempresa.md`.
 
 1. **Completado: cargos de alquiler.** Períodos vencidos, liquidación parcial al devolver, prevención de duplicados, cuenta por cobrar y PDF.
 2. **Completado: anulación total de documentos internos y reembolsos.** Motivo y responsable, reposición opcional de existencias recibidas, corrección del último cargo de alquiler, pagos conservados, reembolsos parciales/completos y constancia PDF. No incluye notas fiscales ni ajustes parciales de partidas.

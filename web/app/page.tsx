@@ -9,6 +9,7 @@ import { CashRegister } from './cash-register';
 import { GuaranteeSettlement } from './guarantee-settlement';
 import { LocalLogin } from './local-login';
 import { VegaBrand } from './vega-brand';
+import { CompanySwitcher } from './company-switcher';
 import { LocalPasswords } from './local-passwords';
 import { Purchases } from './purchases';
 import { Warehouses } from './warehouses';
@@ -296,13 +297,7 @@ export default function Home() {
       <Sidebar className="vega-sidebar">
         <SidebarHeader>
           <VegaBrand />
-          <div className="workspace">
-            <span className="workspace-icon">V</span>
-            <div>
-              <strong>{ops.company.name}</strong>
-              <small>{ops.company.warehouse} · Lima</small>
-            </div>
-          </div>
+          <CompanySwitcher name={ops.company.name} warehouse={ops.company.warehouse} canCreate={state.user.role === 'Administrador'} />
         </SidebarHeader>
         <SidebarContent>
           {nav.map(([group, items]) => (

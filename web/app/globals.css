@@ -255,6 +255,28 @@ h3 {
 .workspace strong {
   font-size: 13px;
 }
+.company-switcher { display: flex; gap: 11px; align-items: center; padding: 12px 10px; border: 1px solid #34445d; border-radius: 8px; color: #eff4ff; }
+.company-switcher__icon { display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; border-radius: 7px; background: #344861; }
+.company-switcher__body { display: grid; min-width: 0; gap: 2px; }
+.company-switcher__body small { color: #b7c7dc; font-size: 11px; }
+.company-switcher__body strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.company-switcher__body select { height: 27px; width: 100%; min-width: 0; padding: 0 22px 0 0; border: 0; background: transparent; color: #fff; font-size: 13px; font-weight: 650; }
+.company-switcher__body option { color: #13243d; background: #fff; }
+.company-create-link { display: flex; align-items: center; gap: 6px; margin: 7px 0 0 8px; padding: 5px 3px; color: #c1d5ff; font-size: 11px; }
+.company-create-link:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.company-create-link:focus-visible, .company-switcher__body select:focus-visible { outline: 2px solid #9fc0ff; outline-offset: 3px; }
+.company-switcher__error { color: #b91c1c; font-size: 12px; line-height: 1.4; }
+.vega-sidebar .company-switcher__error { color: #ffd1d1; margin: 7px 8px; }
+[data-collapsible='icon'] .vega-sidebar .company-switcher { padding: 4px; justify-content: center; }
+[data-collapsible='icon'] .vega-sidebar .company-switcher__body, [data-collapsible='icon'] .vega-sidebar .company-create-link { display: none; }
+.company-create-sheet { overflow-y: auto; width: min(100%, 520px); max-width: 520px; }
+.company-create-form { display: grid; gap: 16px; padding: 0 24px 28px; }
+.company-create-form label { gap: 7px; }
+.company-create-form__row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.company-create-form__row > label { min-width: 0; }
+.company-create-form .form-optional { color: #64748b; font-size: 11px; font-weight: 400; }
+.company-create-form > button { margin-top: 4px; justify-self: start; }
+@media (max-width: 420px) { .company-create-form__row { grid-template-columns: 1fr; } }
 .vega-sidebar [data-slot='sidebar-group'] {
   padding: 10px 16px 2px;
 }

@@ -26,11 +26,13 @@ export function tokenHash(headers:Headers) {
   const token=headers.get('cookie')?.split(';').map(s=>s.trim()).find(s=>s.startsWith('vega_session='))?.slice(13)||'';
   return /^[a-f0-9]{64}$/.test(token)?createHash('sha256').update(token).digest('hex'):'';
 }
-const context=new AsyncLocalStorage<{db:Database;actor:Actor;company:string}>();
+type CompanyOption={id:string;name:string};
+const context=new AsyncLocalStorage<{db:Database;actor:Actor;company:string;companies:CompanyOption[]}>();
 class ResponseFailure extends Error { response:Response; constructor(response:Response){super('Request failed');this.response=response;} }
 export function database() { const state=context.getStore(); if(!state) throw new Error('Operación fuera de una transacción empresarial.'); return state.db; }
 export function requestActor() { const state=context.getStore(); if(!state) throw new AppError('Inicia sesión.',401); return state.actor; }
 export function requestCompany() { const state=context.getStore(); if(!state) throw new AppError('Inicia sesión.',401); return state.company; }
+export function requestCompanies() { const state=context.getStore(); if(!state) throw new AppError('Inicia sesión.',401); return state.companies; }
 export function withRequest<T extends unknown[]>(handler:(request:Request,...args:T)=>Promise<Response>) {
   return async(request:Request,...args:T):Promise<Response>=>{
     try {
@@ -38,7 +40,8 @@ export function withRequest<T extends unknown[]>(handler:(request:Request,...arg
       const session=await authService('session',{token:tokenHash(request.headers)});
       if(typeof session.account!=='string'||typeof session.company!=='string') throw new AppError('La sesión terminó. Inicia sesión nuevamente.',401);
       const company=session.company;
-      return await withCompanyDatabase(pool(),session.account,company,(db,actor)=>context.run({db,actor,company},async()=>{const response=await handler(request,...args);if(response.status>=400)throw new ResponseFailure(response);return response;}));
+      const companies=Array.isArray(session.companies)?session.companies.filter((item):item is CompanyOption=>typeof item==='object'&&item!==null&&typeof item.id==='string'&&typeof item.name==='string'):[];
+      return await withCompanyDatabase(pool(),session.account,company,(db,actor)=>context.run({db,actor,company,companies},async()=>{const response=await handler(request,...args);if(response.status>=400)throw new ResponseFailure(response);return response;}));
     } catch(error) {
       if(error instanceof ResponseFailure) return error.response;
       return Response.json({error:error instanceof AppError?error.message:'No se pudo completar la operación en PostgreSQL.'},{status:error instanceof AppError?error.status:503,headers:{'Cache-Control':'no-store'}});

@@ -6,6 +6,8 @@ Operaciones disponibles: clientes, ventas y cotizaciones, conversión, pagos par
 
 Pruebas: npm test, npm run test:postgres, typecheck, lint:app y build. La batería PostgreSQL cubre aislamiento y concurrencia, reglas financieras, comandos reales, documentos y autenticación. Las antiguas pruebas que dependían de otro motor están archivadas; no cuentan como pruebas actuales.
 
-Pendientes: interfaz de administración y selección de empresas; reportes ampliados, recepción/devolución parcial de compras, incidencias de reparto y otras ampliaciones del plan operativo. Emisión SUNAT, notas fiscales y GRE aún no implementadas.
+Administración multiempresa: el administrador puede crear otra empresa con perfil fiscal compatible con los datos de emisor de ApiFact; las cuentas con varias membresías pueden cambiar la empresa activa. VegaFact y ApiFact mantienen bases y secretos separados. El vínculo con un emisor real y la emisión SUNAT siguen pendientes.
+
+Pendientes: reportes ampliados, recepción/devolución parcial de compras, incidencias de reparto y otras ampliaciones del plan operativo. Emisión SUNAT, notas fiscales y GRE aún no implementadas.
 
 Detalles de migración y evidencias: postgres-multiempresa.md. Respaldo/restauración: respaldo-local.md.
