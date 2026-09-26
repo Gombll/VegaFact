@@ -297,7 +297,7 @@ export default function Home() {
       <Sidebar className="vega-sidebar">
         <SidebarHeader>
           <VegaBrand />
-          <CompanySwitcher name={ops.company.name} warehouse={ops.company.warehouse} canCreate={state.user.role === 'Administrador'} />
+          <CompanySwitcher name={ops.company.name} warehouse={ops.company.warehouse} />
         </SidebarHeader>
         <SidebarContent>
           {nav.map(([group, items]) => (

@@ -6,7 +6,7 @@ Operaciones disponibles: clientes, ventas y cotizaciones, conversión, pagos par
 
 Pruebas: npm test, npm run test:postgres, typecheck, lint:app y build. La batería PostgreSQL cubre aislamiento y concurrencia, reglas financieras, comandos reales, documentos y autenticación. Las antiguas pruebas que dependían de otro motor están archivadas; no cuentan como pruebas actuales.
 
-Administración multiempresa: el administrador puede crear otra empresa con perfil fiscal compatible con los datos de emisor de ApiFact; las cuentas con varias membresías pueden cambiar la empresa activa. VegaFact y ApiFact mantienen bases y secretos separados. El vínculo con un emisor real y la emisión SUNAT siguen pendientes.
+Administración multiempresa: la cuenta propietaria puede crear empresas desde `/platform` con perfil fiscal compatible con los datos de emisor de ApiFact y designar un administrador cliente mediante invitación de un solo uso. Un Administrador cliente no puede crear empresas. Las cuentas con varias membresías pueden cambiar la empresa activa. VegaFact y ApiFact mantienen bases y secretos separados. El propietario puede crear o vincular un emisor en ApiFact cuando configure la conexión privada; su clave queda cifrada en VegaFact. La emisión SUNAT sigue pendiente.
 
 Pendientes: reportes ampliados, recepción/devolución parcial de compras, incidencias de reparto y otras ampliaciones del plan operativo. Emisión SUNAT, notas fiscales y GRE aún no implementadas.
 

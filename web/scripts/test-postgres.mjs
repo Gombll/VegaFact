@@ -60,6 +60,9 @@ try {
   run(database,['--single-transaction','-q','-f',resolve('db/postgres/0004_authentication.sql')]);
   run(database,['--single-transaction','-q','-f',resolve('db/postgres/0005_retire_legacy_auth.sql')]);
   run(database,['--single-transaction','-q','-f',resolve('db/postgres/0006_multi_company_apifact.sql')]);
+  run(database,['--single-transaction','-q','-f',resolve('db/postgres/0007_platform_onboarding.sql')]);
+  run(database,['--single-transaction','-q','-f',resolve('db/postgres/0008_protect_platform_owner.sql')]);
+  run(database,['--single-transaction','-q','-f',resolve('db/postgres/0009_apifact_issuer_link.sql')]);
   const auth=spawnSync(process.execPath,['--experimental-strip-types','scripts/test-postgres-auth.mjs'],{stdio:'inherit',windowsHide:true,env:{...process.env,VEGA_PG_TEST_DATABASE:database}});
   if(auth.error)throw auth.error;
   if(auth.status!==0)throw new Error('PostgreSQL authentication tests failed');

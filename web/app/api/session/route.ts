@@ -1,5 +1,6 @@
 import { AppError, authenticate } from '@/server/core';
 import { database, requestCompanies, requestCompany, withRequest } from '@/server/db';
+import { platformService } from '@/server/platform';
 export const dynamic = 'force-dynamic';
 async function handleGET(request: Request) {
   try {
@@ -14,6 +15,7 @@ async function handleGET(request: Request) {
         },
         company: requestCompany(),
         companies: requestCompanies(),
+        platformOwner: ((await platformService('status', request.headers)) as { owner: boolean }).owner,
       },
       { headers: { 'Cache-Control': 'no-store' } },
     );

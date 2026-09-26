@@ -2,17 +2,17 @@
 
 Revisión: 7 de septiembre de 2026. Este es un plan de implementación; VegaFact todavía no emite comprobantes electrónicos. Sus PDF actuales son documentos internos.
 
-## Decisión recomendada
+## Decisión vigente para el desarrollo
 
-Integrar una API de un **Proveedor de Servicios Electrónicos (PSE) autorizado**. Antes de contratar, comprobar su inscripción y confirmar si el RUC debe utilizar un **Operador de Servicios Electrónicos (OSE)**. Son funciones distintas: el PSE presta servicios de emisión; el OSE comprueba documentos. Un proveedor comercial puede ofrecer ambos servicios mediante su propia infraestructura o acuerdos. La empresa no necesita convertirse en PSE u OSE para facturar sus ventas. [Conceptos de SUNAT](https://cpe.sunat.gob.pe/informacion_general/conceptos_generales).
+La dirección elegida es integrar **VegaFact con ApiFact** para emisión directa por cada RUC. La consola de plataforma ya separa el alta del cliente y su administrador y permite crear/vincular el emisor en ApiFact si se configura la conexión privada. ApiFact todavía declara `productionEnabled: false` y solo admite credenciales beta. No cargar claves SOL reales ni habilitar comprobantes productivos hasta cerrar las diferencias funcionales y validar el flujo fiscal completo. Antes de comercializar la emisión en nombre de terceros, verificar la modalidad y las autorizaciones que correspondan. [Conceptos de SUNAT](https://cpe.sunat.gob.pe/informacion_general/conceptos_generales).
 
 Alternativas:
 
 | Modalidad | Uso en la empresa | Trabajo en VegaFact |
 | --- | --- | --- |
 | SEE SOL | Emitir en el portal de SUNAT mientras se termina la integración; el servicio es gratuito y requiere acceso SOL y cumplir sus condiciones | No equivale a una API conectada a VegaFact. Evitar duplicar la emisión de una misma venta |
-| PSE con API | Recomendación técnica para integrar el sistema y delegar firma y transmisión según contrato | Adaptador API, estados, conciliación, archivos, manejo de errores y controles de duplicidad |
-| Sistema propio | Si la empresa asume mantenimiento técnico continuo | XML, firma, comunicaciones, validaciones vigentes y operación del servicio; evaluar además obligación de usar OSE |
+| PSE con API | Alternativa si se decide delegar firma y transmisión según contrato | Adaptador API, estados, conciliación, archivos, manejo de errores y controles de duplicidad |
+| ApiFact directo | Dirección elegida; exige completar y validar su soporte productivo por emisor | XML, firma, comunicaciones, reglas vigentes, seguridad de credenciales y operación continua; evaluar además las obligaciones aplicables al servicio |
 
 Las condiciones y comprobantes disponibles en el portal están descritos en [SEE SOL](https://cpe.sunat.gob.pe/sistema_emision/see_sol). No se propone automatizar la navegación ni introducir la clave SOL en el frontend.
 
