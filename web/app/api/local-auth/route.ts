@@ -18,6 +18,6 @@ export async function POST(request: Request) {
     let input: Record<string, unknown>;
     try { const parsed = JSON.parse(raw); if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(); input = parsed; } catch { throw new AppError('Solicitud inválida.'); }
     const token = await access(input, request.headers);
-    return Response.json({ ok: true }, { headers: { ...headers, ...(token !== null ? { 'Set-Cookie': sessionCookie(token) } : {}) } });
+    return Response.json({ ok: true, reauthRequired: input.action === 'password' && token === '' }, { headers: { ...headers, ...(token !== null ? { 'Set-Cookie': sessionCookie(token) } : {}) } });
   } catch (e) { return failure(e); }
 }

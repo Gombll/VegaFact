@@ -4,14 +4,22 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { VegaBrand } from './vega-brand';
 export function LocalLogin({ reload }: { reload: () => Promise<void> }) {
-  const [setup, setSetup] = useState<boolean | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [retry, setRetry] = useState(0);
+  const [setup, setSetup] = useState<boolean | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [retry, setRetry] = useState(0), [passwordChanged, setPasswordChanged] = useState(false);
   const id = useId();
   useEffect(() => {
     let active = true;
     void fetch('/api/local-auth', { cache: 'no-store' }).then(async (r) => {
       const data = await r.json() as { setupNeeded: boolean; error?: string };
       if (!r.ok) throw new Error(data.error || 'No se pudo comprobar el acceso local.');
-      if (active) { setSetup(data.setupNeeded); setError(''); }
+      if (active) {
+        setSetup(data.setupNeeded); setError('');
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('access') === 'changed') {
+          setPasswordChanged(true);
+          url.searchParams.delete('access');
+          window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+        }
+      }
     }).catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : 'Sin conexión.'); });
     return () => { active = false; };
   }, [retry]);
@@ -28,6 +36,7 @@ export function LocalLogin({ reload }: { reload: () => Promise<void> }) {
     finally { setBusy(false); }
   }
   return <main className="local-login"><div className="local-login__layout"><aside className="local-login__identity"><VegaBrand /><div><p>Tu operación en orden</p><h2>Ventas, cilindros y caja en un solo lugar.</h2><span>Gestión local para tu empresa de gases.</span></div><small>VegaFact · Acceso seguro</small></aside><section className="panel form-panel"><h1>{setup ? 'Configura tu acceso a VegaFact' : 'Inicia sesión en VegaFact'}</h1><p>{setup ? 'Crea la contraseña del administrador de esta empresa. Tus registros existentes se conservarán.' : 'Utiliza el correo y la contraseña asignados por el administrador.'}</p>
+    {passwordChanged && <output className="info-note">Contraseña actualizada. Inicia sesión con la nueva contraseña.</output>}
     {error && <p role="alert" className="rental-charge-error">{error}</p>}
     {setup === null ? <><p>Comprobando la configuración local…</p><Button onClick={() => setRetry((n) => n + 1)}>Reintentar</Button></> : <form className="record-form" onSubmit={(e) => { void submit(e); }}>
       {setup && <label htmlFor={id + '-name'}>Nombre del administrador<Input id={id + '-name'} name="name" maxLength={100} autoComplete="name" required disabled={busy} /></label>}

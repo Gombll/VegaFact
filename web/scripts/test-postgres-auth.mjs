@@ -81,6 +81,12 @@ try{
  const seller=(await admin.query("SELECT id FROM vega.account WHERE email='seller@example.invalid'")).rows[0].id;
  const sellerToken='a'.repeat(64),sellerHash=(await import('node:crypto')).createHash('sha256').update(sellerToken).digest('hex');
  await admin.query('INSERT INTO vega.auth_session(token_hash,account_id,company_id,expires_at) VALUES($1,$2,$3,now()+interval \'1 hour\')',[sellerHash,seller,originalCompany]);
+ const assigned=await access({action:'password',target:'seller',currentPassword:original,password:'Vendedor-prueba-123'},headers);
+ assert.equal(assigned,null);
+ assert.deepEqual(await authService('session',{token:sellerHash}),{});
+ assert.ok((await authService('session',{token:tokenHash(headers)})).account);
+ const sellerLogin=await access({action:'login',email:'seller@example.invalid',password:'Vendedor-prueba-123'},new Headers());
+ assert.ok(sellerLogin);
  await assert.rejects(createCompany({...input,ruc:'20100070971'},new Headers({cookie:'vega_session='+sellerToken}),'http://127.0.0.1:3000'),/RUC no es válido/);
  await assert.rejects(createCompany({...input,ruc:'20100070970'},new Headers({cookie:'vega_session='+sellerToken}),'http://127.0.0.1:3000'),/Solo el propietario/);
  await assert.rejects(access({action:'login',email:'owner@example.invalid',password:'incorrecta'},new Headers()),/incorrectos/);
