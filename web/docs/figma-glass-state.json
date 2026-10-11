@@ -1,0 +1,208 @@
+{
+  "fileKey": "nuRs39V1TgO11c8eFk4NJB",
+  "url": "https://www.figma.com/design/nuRs39V1TgO11c8eFk4NJB",
+  "foundations": {
+    "pageId": "0:1",
+    "collectionId": "VariableCollectionId:2:2",
+    "variables": {
+      "canvas": "VariableID:2:4",
+      "ink": "VariableID:2:6",
+      "muted": "VariableID:2:8",
+      "primary": "VariableID:2:10",
+      "nav": "VariableID:2:12",
+      "white": "VariableID:2:14",
+      "mint": "VariableID:2:16",
+      "success": "VariableID:2:18",
+      "amber": "VariableID:2:20",
+      "warning": "VariableID:2:22",
+      "space/8": "VariableID:2:23",
+      "space/16": "VariableID:2:24",
+      "space/24": "VariableID:2:25",
+      "radius/control": "VariableID:2:26",
+      "radius/surface": "VariableID:2:27"
+    },
+    "styles": {
+      "Display": "S:499739c26300376d213aea95b2d2ae98a9fcdd19,",
+      "Title": "S:6483d829c61ab8d66f696d693946db932821fcd1,",
+      "Section": "S:d644aac44018ae2e81d446b51e2b543e17c3d0d4,",
+      "Body": "S:6f818fe2eeb9a335608875c99d6e5b2329526e3b,",
+      "Label": "S:99bff3d41bae0662a373eded426056c122a8e640,",
+      "Caption": "S:0998e4c3a5e85ca1bb4d9d0e75eed4014e2587ee,",
+      "Metric": "S:edf01e6b5b400bc44c088c135d92cd00facf311c,"
+    },
+    "effectId": "S:bd4f9853505aafde0d62f1853b1510f8f0719873,",
+    "mutatedNodeIds": [
+      "0:1"
+    ]
+  },
+  "components": {
+    "components": {
+      "Primary": {
+        "id": "3:6",
+        "label": "Label#3:0"
+      },
+      "Secondary": {
+        "id": "3:8",
+        "label": "Label#3:1"
+      },
+      "Disabled": {
+        "id": "3:10",
+        "label": "Label#3:2"
+      },
+      "FieldDefault": {
+        "id": "3:13",
+        "label": "Label#3:3",
+        "value": "Value#3:4"
+      },
+      "FieldFocus": {
+        "id": "3:17",
+        "label": "Label#3:5",
+        "value": "Value#3:6"
+      },
+      "FieldError": {
+        "id": "3:21",
+        "label": "Label#3:7",
+        "value": "Value#3:8"
+      },
+      "Pagado": {
+        "id": "3:26",
+        "label": "Label#3:9"
+      },
+      "Pendiente": {
+        "id": "3:28",
+        "label": "Label#3:10"
+      },
+      "Disponible": {
+        "id": "3:30",
+        "label": "Label#3:11"
+      },
+      "Programada": {
+        "id": "3:32",
+        "label": "Label#3:12"
+      },
+      "Metric": {
+        "id": "3:34",
+        "Label": "Label#3:13",
+        "Value": "Value#3:14",
+        "Note": "Note#3:15"
+      },
+      "Sidebar": {
+        "id": "3:38"
+      }
+    },
+    "boardId": "3:2",
+    "createdNodeIds": [
+      "3:2",
+      "3:3",
+      "3:4",
+      "3:5",
+      "3:6",
+      "3:7",
+      "3:8",
+      "3:9",
+      "3:10",
+      "3:11",
+      "3:12",
+      "3:13",
+      "3:14",
+      "3:15",
+      "3:16",
+      "3:17",
+      "3:18",
+      "3:19",
+      "3:20",
+      "3:21",
+      "3:22",
+      "3:23",
+      "3:24",
+      "3:25",
+      "3:26",
+      "3:27",
+      "3:28",
+      "3:29",
+      "3:30",
+      "3:31",
+      "3:32",
+      "3:33",
+      "3:34",
+      "3:35",
+      "3:36",
+      "3:37",
+      "3:38",
+      "3:39",
+      "3:40",
+      "3:43",
+      "3:44",
+      "3:45",
+      "3:46",
+      "3:47",
+      "3:48",
+      "3:49",
+      "3:50",
+      "3:55",
+      "3:56",
+      "3:57",
+      "3:60",
+      "3:61",
+      "3:62",
+      "3:64",
+      "3:65",
+      "3:66",
+      "3:68",
+      "3:69",
+      "3:70",
+      "3:71",
+      "3:72",
+      "3:74",
+      "3:75",
+      "3:76",
+      "3:78",
+      "3:79",
+      "3:80",
+      "3:82",
+      "3:83",
+      "3:84",
+      "3:86",
+      "3:87",
+      "3:88",
+      "3:92",
+      "3:93",
+      "3:94",
+      "3:98",
+      "3:99",
+      "3:100",
+      "3:104",
+      "3:105",
+      "3:106",
+      "3:109",
+      "3:110",
+      "3:111",
+      "3:112",
+      "3:113",
+      "3:116",
+      "3:117",
+      "3:118",
+      "3:121",
+      "3:122",
+      "3:123",
+      "3:125",
+      "3:126",
+      "3:127",
+      "3:132",
+      "3:133",
+      "3:134",
+      "3:137",
+      "3:138",
+      "3:139",
+      "3:142",
+      "3:143",
+      "3:144",
+      "3:145"
+    ],
+    "counts": {
+      "components": 12,
+      "variables": 15
+    },
+    "font": "Geist"
+  }
+}

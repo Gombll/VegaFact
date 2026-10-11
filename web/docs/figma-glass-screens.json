@@ -1,0 +1,154 @@
+{
+  "fileKey": "nuRs39V1TgO11c8eFk4NJB",
+  "status": "Created; final QA blocked by Starter MCP quota",
+  "screens": [
+    {
+      "id": "4:2",
+      "name": "Clientes",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "id": "4:214",
+      "name": "Ventas",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "id": "4:416",
+      "name": "Cotizaciones",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "id": "4:615",
+      "name": "Alquileres",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "id": "4:814",
+      "name": "Botellas",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "id": "4:1026",
+      "name": "Inventario",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "id": "4:1237",
+      "name": "Almacenes",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "id": "4:1436",
+      "name": "Entregas",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "id": "4:1635",
+      "name": "Devoluciones",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "id": "4:1831",
+      "name": "Mantenimiento",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "id": "4:2029",
+      "name": "Cobros",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "id": "4:2228",
+      "name": "Compras",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "id": "5:1429",
+      "name": "Resumen"
+    },
+    {
+      "id": "5:1652",
+      "name": "Reparto"
+    },
+    {
+      "id": "5:1820",
+      "name": "Caja"
+    },
+    {
+      "id": "5:2022",
+      "name": "Reportes"
+    },
+    {
+      "id": "5:2215",
+      "name": "Configuración"
+    },
+    {
+      "id": "5:2382",
+      "name": "Mi acceso"
+    },
+    {
+      "id": "6:2162",
+      "name": "Acceso"
+    },
+    {
+      "id": "6:2184",
+      "name": "Primer acceso"
+    },
+    {
+      "id": "6:2214",
+      "name": "Invitación"
+    },
+    {
+      "id": "6:2236",
+      "name": "404 · Ruta no encontrada"
+    },
+    {
+      "id": "6:2250",
+      "name": "Administración de empresas"
+    },
+    {
+      "id": "6:2409",
+      "name": "Nueva venta"
+    },
+    {
+      "id": "6:2589",
+      "name": "Detalle de botella"
+    },
+    {
+      "id": "6:2739",
+      "name": "Estados · vacío, error y carga"
+    },
+    {
+      "id": "7:2534",
+      "name": "Móvil · Resumen"
+    },
+    {
+      "id": "7:2572",
+      "name": "Móvil · Clientes"
+    },
+    {
+      "id": "7:2606",
+      "name": "Móvil · 404"
+    }
+  ],
+  "knownIssues": [
+    "Active sidebar item and workspace white fill obscure white text in Figma",
+    "Sidebar footer overflows desktop frame",
+    "Only dashboard screenshot after the global auto-layout repair was available",
+    "Final editability and bounds audit plus prototype links pending",
+    "Web keeps platform typography; Figma uses Geist"
+  ],
+  "pendingRepair": "figma-glass-repair.js"
+}

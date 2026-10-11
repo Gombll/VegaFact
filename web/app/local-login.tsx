@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { VegaBrand } from './vega-brand';
+import { ThemeToggle } from './theme-control';
 export function LocalLogin({ reload }: { reload: () => Promise<void> }) {
   const [setup, setSetup] = useState<boolean | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [retry, setRetry] = useState(0), [passwordChanged, setPasswordChanged] = useState(false);
   const id = useId();
@@ -35,10 +36,10 @@ export function LocalLogin({ reload }: { reload: () => Promise<void> }) {
     } catch (e) { setError(e instanceof Error ? e.message : 'Error de conexión.'); }
     finally { setBusy(false); }
   }
-  return <main className="local-login"><div className="local-login__layout"><aside className="local-login__identity"><VegaBrand /><div><p>Tu operación en orden</p><h2>Ventas, cilindros y caja en un solo lugar.</h2><span>Gestión local para tu empresa de gases.</span></div><small>VegaFact · Acceso seguro</small></aside><section className="panel form-panel"><h1>{setup ? 'Configura tu acceso a VegaFact' : 'Inicia sesión en VegaFact'}</h1><p>{setup ? 'Crea la contraseña del administrador de esta empresa. Tus registros existentes se conservarán.' : 'Utiliza el correo y la contraseña asignados por el administrador.'}</p>
+  return <main className="local-login"><div className="local-login__layout"><aside className="local-login__identity"><div className="sidebar-brand-row login-brand-row"><VegaBrand /><ThemeToggle className="login-theme-toggle" /></div><div><p>Tu operación en orden</p><h2>Ventas, cilindros y caja en un solo lugar.</h2><span>Gestión local para tu empresa de gases.</span></div><small>VegaFact · Acceso seguro</small></aside><section className="panel form-panel"><h1>{setup ? 'Configura tu acceso a VegaFact' : 'Inicia sesión en VegaFact'}</h1><p>{setup ? 'Crea la contraseña del administrador de esta empresa. Tus registros existentes se conservarán.' : 'Utiliza el correo y la contraseña asignados por el administrador.'}</p>
     {passwordChanged && <output className="info-note">Contraseña actualizada. Inicia sesión con la nueva contraseña.</output>}
     {error && <p role="alert" className="rental-charge-error">{error}</p>}
-    {setup === null ? <><p>Comprobando la configuración local…</p><Button onClick={() => setRetry((n) => n + 1)}>Reintentar</Button></> : <form className="record-form" onSubmit={(e) => { void submit(e); }}>
+    {setup === null ? <>{error ? <Button onClick={() => { setError(''); setRetry((n) => n + 1); }}>Reintentar conexión</Button> : <output>Comprobando la configuración local…</output>}</> : <form className="record-form" aria-busy={busy} onSubmit={(e) => { void submit(e); }}>
       {setup && <label htmlFor={id + '-name'}>Nombre del administrador<Input id={id + '-name'} name="name" maxLength={100} autoComplete="name" required disabled={busy} /></label>}
       <label htmlFor={id + '-email'}>Correo<Input id={id + '-email'} name="email" type="email" maxLength={254} autoComplete="username" required disabled={busy} /></label>
       <label htmlFor={id + '-password'}>Contraseña<Input id={id + '-password'} name="password" type="password" minLength={setup ? 12 : undefined} maxLength={128} autoComplete={setup ? 'new-password' : 'current-password'} required disabled={busy} /></label>

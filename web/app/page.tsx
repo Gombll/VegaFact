@@ -8,6 +8,7 @@ import { Cancellations } from './cancellations';
 import { CashRegister } from './cash-register';
 import { GuaranteeSettlement } from './guarantee-settlement';
 import { LocalLogin } from './local-login';
+import { ThemeToggle } from './theme-control';
 import { VegaBrand } from './vega-brand';
 import { CompanySwitcher } from './company-switcher';
 import { LocalPasswords } from './local-passwords';
@@ -20,6 +21,7 @@ import { useVegaState } from './use-vega-state';
 import { ExtendedViews } from './extended-views';
 import { balance, safeCsv } from '@/lib/operations';
 import type { Bottle } from '@/lib/operations';
+import { validRuc } from '@/lib/company';
 import { useInventoryTool } from './model-tools';
 import {
   Wind,
@@ -173,6 +175,9 @@ export default function Home() {
     [notice, N] = useState(''),
     [detail, D] = useState<Bottle | null>(null),
     [target, setTarget] = useState('');
+  const [clientRuc, setClientRuc] = useState(''),
+    [rucLookup, setRucLookup] = useState(''),
+    [rucBusy, setRucBusy] = useState(false);
   const summary = salesSummary(sales);
   const can = (action: string) => state.actions.includes(action);
   const logout = async () => {
@@ -250,6 +255,31 @@ export default function Home() {
       <Input name={name} type={type} required {...extra} />
     </label>
   );
+  const lookupClientRuc = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    const ownerForm = event.currentTarget.form;
+    const nameField = ownerForm?.elements.namedItem('name') as HTMLInputElement | null;
+    const addressField = ownerForm?.elements.namedItem('address') as HTMLInputElement | null;
+    if (!validRuc(clientRuc)) {
+      setRucLookup('Ingresa un RUC válido de 11 dígitos. También puedes completar los datos manualmente.');
+      return;
+    }
+    setRucBusy(true);
+    setRucLookup('Consultando ApiFact…');
+    try {
+      const response = await fetch(`/api/clients/ruc/${clientRuc}`, { cache: 'no-store' });
+      const result = await response.json() as { error?: string; name?: string | null; address?: string | null; stale?: boolean; period?: string | null };
+      if (!response.ok) throw new Error(result.error || 'No se pudo consultar ApiFact. Puedes completar los datos manualmente.');
+      if (result.name) nameField!.value = result.name;
+      if (result.address) addressField!.value = result.address;
+      const missing = !result.name || !result.address;
+      const age = result.period ? ` Padrón ${result.period}.` : '';
+      setRucLookup(`${missing ? 'Consulta realizada; faltan datos en el padrón.' : 'Datos completados desde el padrón.'}${result.stale ? ' El padrón puede estar desactualizado.' : ''}${age} Revisa y edita los campos antes de guardar.`);
+    } catch (error) {
+      setRucLookup(error instanceof Error ? `${error.message} El registro manual sigue disponible.` : 'No se pudo consultar ApiFact. Puedes ingresar los datos manualmente.');
+    } finally {
+      setRucBusy(false);
+    }
+  };
   if (loading)
     return (
       <main className="loading-screen" aria-busy="true">
@@ -294,9 +324,13 @@ export default function Home() {
     );
   return (
     <SidebarProvider>
+      <a className="skip-link" href="#main-content">Ir al contenido</a>
       <Sidebar className="vega-sidebar">
         <SidebarHeader>
-          <VegaBrand />
+          <div className="sidebar-brand-row">
+            <VegaBrand />
+            <ThemeToggle className="sidebar-theme-toggle" />
+          </div>
           <CompanySwitcher name={ops.company.name} warehouse={ops.company.warehouse} />
         </SidebarHeader>
         <SidebarContent>
@@ -310,6 +344,7 @@ export default function Home() {
                     <SidebarMenuItem key={name}>
                       <SidebarMenuButton
                         isActive={page === name}
+                        aria-current={page === name ? 'page' : undefined}
                         onClick={() => go(name)}
                       >
                         <Icon />
@@ -342,6 +377,7 @@ export default function Home() {
           </div>
           <button
             className="profile"
+            aria-label={`Cerrar sesión de ${state.user.name}`}
             onClick={() => {
               void logout();
             }}
@@ -358,7 +394,7 @@ export default function Home() {
       <div className="app-shell">
         <header className="topbar">
           <div className="breadcrumb">
-            <SidebarTrigger />
+            <SidebarTrigger aria-label="Abrir o cerrar navegación" />
             <span>Mi empresa</span>
             <ChevronRight size={14} />
             <strong>{page}</strong>
@@ -376,7 +412,7 @@ export default function Home() {
             <span className="avatar small">AV</span>
           </div>
         </header>
-        <main className="main">
+        <main className="main" id="main-content" tabIndex={-1}>
           <div className="page-heading">
             <div>
               <h1>
@@ -443,6 +479,7 @@ export default function Home() {
                   disabled={!can(action) || saving}
                   onClick={() => {
                     setTarget('');
+                    if (action === 'Cliente') { setClientRuc(''); setRucLookup(''); }
                     Form(action);
                   }}
                 >
@@ -514,11 +551,30 @@ export default function Home() {
                     {field('name', 'Razón social o nombre', 'text', {
                       defaultValue: editingClient?.name,
                     })}
-                    {field('doc', 'RUC o DNI', 'text', {
-                      pattern: '[0-9]{8}|[0-9]{11}',
-                      defaultValue: editingClient?.doc,
-                      readOnly: !!target,
-                    })}
+                    <label htmlFor="client-document">
+                      RUC o DNI
+                      <Input
+                        id="client-document"
+                        name="doc"
+                        type="text"
+                        required
+                        pattern="[0-9]{8}|[0-9]{11}"
+                        value={target ? editingClient?.doc || '' : clientRuc}
+                        readOnly={!!target}
+                        onChange={(event) => setClientRuc(event.currentTarget.value.replace(/\D/g, '').slice(0, 11))}
+                        inputMode="numeric"
+                        autoComplete="off"
+                      />
+                    </label>
+                    {!target && validRuc(clientRuc) && (
+                      <div className="client-ruc-lookup">
+                        <Button type="button" variant="outline" size="sm" onClick={lookupClientRuc} disabled={rucBusy}>
+                          {rucBusy ? 'Consultando…' : 'Completar con ApiFact'}
+                        </Button>
+                        <span>Consulta del padrón RUC. Puedes editar los datos o ingresarlos manualmente.</span>
+                        {rucLookup && <output aria-live="polite">{rucLookup}</output>}
+                      </div>
+                    )}
                     {field('contact', 'Contacto', 'text', {
                       defaultValue: editingClient?.contact,
                       required: false,
@@ -990,6 +1046,8 @@ export default function Home() {
                               variant="outline"
                               onClick={() => {
                                 setTarget(c.id || c.doc);
+                                setClientRuc(c.doc);
+                                setRucLookup('');
                                 Form('Cliente');
                               }}
                             >
