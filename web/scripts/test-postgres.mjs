@@ -2,6 +2,7 @@ import { spawnSync, spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import { readdirSync } from 'node:fs';
 import { ensurePostgres,bin } from './postgres-local.mjs';
 
 // Connection credentials use libpq's PGHOST/PGPORT/PGUSER/PGPASSWORD variables.
@@ -52,17 +53,14 @@ try {
     END IF;
   END $$;`]);
   console.log('PASS: concurrent payments cannot exceed the outstanding balance.');
+  // Remaining migrations in order, so backend and authentication tests run on the production schema.
+  for (const name of readdirSync('db/postgres').filter(n=>/^\d{4}_.*\.sql$/.test(n) && n >= '0004').sort())
+    run(database,['--single-transaction','-q','-f',resolve('db/postgres/'+name)]);
   const backend=spawnSync(process.execPath,['--experimental-strip-types','scripts/test-postgres-backend.mjs'],{
     stdio:'inherit',windowsHide:true,env:{...process.env,VEGA_PG_TEST_DATABASE:database},
   });
   if(backend.error) throw backend.error;
   if(backend.status!==0) throw new Error('PostgreSQL backend tests failed');
-  run(database,['--single-transaction','-q','-f',resolve('db/postgres/0004_authentication.sql')]);
-  run(database,['--single-transaction','-q','-f',resolve('db/postgres/0005_retire_legacy_auth.sql')]);
-  run(database,['--single-transaction','-q','-f',resolve('db/postgres/0006_multi_company_apifact.sql')]);
-  run(database,['--single-transaction','-q','-f',resolve('db/postgres/0007_platform_onboarding.sql')]);
-  run(database,['--single-transaction','-q','-f',resolve('db/postgres/0008_protect_platform_owner.sql')]);
-  run(database,['--single-transaction','-q','-f',resolve('db/postgres/0009_apifact_issuer_link.sql')]);
   const auth=spawnSync(process.execPath,['--experimental-strip-types','scripts/test-postgres-auth.mjs'],{stdio:'inherit',windowsHide:true,env:{...process.env,VEGA_PG_TEST_DATABASE:database}});
   if(auth.error)throw auth.error;
   if(auth.status!==0)throw new Error('PostgreSQL authentication tests failed');

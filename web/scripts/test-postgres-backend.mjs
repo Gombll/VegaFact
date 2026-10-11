@@ -25,9 +25,9 @@ try {
     await admin.query('INSERT INTO vega.company_registry(id,name) VALUES($1,$1)',[company]);
     await admin.query("INSERT INTO vega.company_settings(company_id,id,name,warehouse) VALUES($1,'main',$1,'Principal')",[company]);
     await admin.query("INSERT INTO vega.warehouse(company_id,id,name) VALUES($1,'main','Principal')",[company]);
-    await admin.query("INSERT INTO vega.app_user(company_id,id,name,email,role) VALUES($1,'owner','Owner','owner@example.invalid','Administrador')",[company]);
+    // provision_member links the new user to the existing account with the same email.
     await admin.query('INSERT INTO vega.account(id,email) VALUES($1,$2)',[company,company+'@example.invalid']);
-    await admin.query("INSERT INTO vega.company_membership(company_id,account_id,user_id) VALUES($1,$1,'owner')",[company]);
+    await admin.query("INSERT INTO vega.app_user(company_id,id,name,email,role) VALUES($1,'owner','Owner',$2,'Administrador')",[company,company+'@example.invalid']);
   }
   assert.equal(postgresSql("SELECT '?' AS label,id AS clientId FROM client WHERE id=?"),"SELECT '?' AS \"label\",id AS \"clientId\" FROM client WHERE id=$1");
   const context=(company,work)=>withCompanyDatabase(runtime,company,company,work);
@@ -118,7 +118,8 @@ try {
   await run('backend-a','Estado usuario',{target:seller});
   assert.equal((await snapshot('backend-a')).ops.users.find(u=>u.id===seller).state,'Inactivo');
   const series=String(cancelled.ops.company.series);
-  await run('backend-a','Empresa',{name:'Backend A',ruc:'20123456789',address:'Lima',warehouse:'Principal',series,tax:18});
+  await assert.rejects(run('backend-a','Empresa',{name:'Backend A',ruc:'20123456789',address:'Lima',warehouse:'Principal',series,tax:18}),/dígito verificador/);
+  await run('backend-a','Empresa',{name:'Backend A',ruc:'20100070970',address:'Lima',warehouse:'Principal',series,tax:18});
   const session=(await snapshot('backend-a')).cashSessions.find(c=>!c.closed).id;
   await run('backend-a','Movimiento de caja',{session,kind:'Ingreso manual',amount:20,note:'Fondo'});
   const balance=(await snapshot('backend-a')).cashSessions.find(c=>c.id===session).balance;

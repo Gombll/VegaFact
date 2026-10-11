@@ -1,5 +1,6 @@
 import { AppError, choice, newId } from './core.ts';
 import type { CommandContext } from './command-context.ts';
+import { validRuc } from '../lib/company.ts';
 
 export const administrationActions: readonly string[] = ['Usuario', 'Estado usuario', 'Empresa'];
 
@@ -47,11 +48,11 @@ export async function administrationCommand(ctx: CommandContext) {
       u.state === 'Activo' ? 'Inactivo' : 'Activo',
       u.id,
     );
-    if (u.state === 'Activo') add('DELETE FROM local_session WHERE user_id=?', u.id);
+    // Sessions are checked against the user's state on every request (auth_service), so access ends immediately.
   } else if (action === 'Empresa') {
     const ruc = s('ruc', 11);
-    if (!/^\d{11}$/.test(ruc))
-      throw new AppError('El RUC debe tener 11 dígitos.');
+    if (!validRuc(ruc))
+      throw new AppError('Ingresa un RUC válido de 11 dígitos (revisa el dígito verificador).');
     const series = s('series', 4).toUpperCase();
     if (!/^[A-Z]\d{3}$/.test(series)) throw new AppError('Serie inválida.');
     if (series !== company.series && company.next_sale > 1)
