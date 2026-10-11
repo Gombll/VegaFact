@@ -1,6 +1,6 @@
-import { createCipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { AppError } from './core.ts';
-import { pool, tokenHash } from './db.ts';
+import { database, pool, tokenHash } from './db.ts';
 
 type IssuerProfile = { ruc: string; legalName: string; tradeName: string; address: string; ubigeo: string; department: string; province: string; district: string; establishmentCode: string };
 type ProfileResult = { profile: IssuerProfile; issuerId: string | null };
@@ -16,12 +16,14 @@ function settings() {
   if (url.username || url.password || url.search || url.hash || url.pathname !== '/' ||
       !(url.protocol === 'https:' || (url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))))
     throw new AppError('La URL de ApiFact debe usar HTTPS o localhost.', 503);
+  if (adminKey.length < 32) throw new AppError('La clave administrativa de ApiFact debe tener al menos 32 caracteres.', 503);
   if (!/^[a-f0-9]{64}$/i.test(encryptionKey)) throw new AppError('La clave de cifrado de ApiFact debe tener 32 bytes en hexadecimal.', 503);
   return { url, adminKey, encryptionKey: Buffer.from(encryptionKey, 'hex') };
 }
 
 export function apiFactConfigured() {
-  return Boolean(process.env.APIFACT_BASE_URL && process.env.APIFACT_ADMIN_KEY && process.env.APIFACT_ENCRYPTION_KEY);
+  try { settings(); return true; }
+  catch (error) { if (error instanceof AppError) return false; throw error; }
 }
 
 async function platformCall(action: string, data: Record<string, unknown>) {
@@ -86,4 +88,49 @@ export async function provisionIssuer(headers: Headers, company: unknown, action
     throw new AppError(`ApiFact creó el emisor ${remote.id}, pero VegaFact no pudo vincularlo. Usa Vincular emisor existente con ese ID.`, 503);
   }
   return { issuerId: remote.id, productionEnabled: false };
+}
+
+export async function lookupRuc(ruc: string) {
+  if (!/^\d{11}$/.test(ruc)) throw new AppError('Ingresa un RUC de 11 dígitos.', 400);
+  const linked = await database().prepare('SELECT issuer_id, encrypted_key FROM vega.apifact_lookup_access()').first<{ issuer_id?: unknown; encrypted_key?: unknown }>();
+  if (!linked || typeof linked.encrypted_key !== 'string')
+    throw new AppError('Esta empresa todavía no tiene un emisor ApiFact vinculado.', 503);
+  const raw = process.env.APIFACT_BASE_URL;
+  const encryptionKey = process.env.APIFACT_ENCRYPTION_KEY;
+  let base: URL;
+  try { base = new URL(raw || ''); } catch { throw new AppError('La conexión con ApiFact no está configurada.', 503); }
+  if (base.username || base.password || base.search || base.hash || base.pathname !== '/' ||
+      !(base.protocol === 'https:' || (base.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname))))
+    throw new AppError('La URL de ApiFact debe usar HTTPS o localhost.', 503);
+  if (!encryptionKey || !/^[a-f0-9]{64}$/i.test(encryptionKey))
+    throw new AppError('La clave de cifrado de ApiFact no está configurada.', 503);
+  const parts = linked.encrypted_key.split(':');
+  if (parts.length !== 4 || parts[0] !== 'v1' || !/^[a-f0-9]{24}$/i.test(parts[1]) ||
+      !/^[a-f0-9]{32}$/i.test(parts[2]) || !/^(?:[a-f0-9]{2})+$/i.test(parts[3]))
+    throw new AppError('No se pudo abrir la credencial ApiFact de esta empresa.', 503);
+  let apiKey: string;
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', Buffer.from(encryptionKey, 'hex'), Buffer.from(parts[1], 'hex'));
+    decipher.setAuthTag(Buffer.from(parts[2], 'hex'));
+    apiKey = Buffer.concat([decipher.update(Buffer.from(parts[3], 'hex')), decipher.final()]).toString('utf8');
+  } catch { throw new AppError('No se pudo abrir la credencial ApiFact de esta empresa.', 503); }
+  let response: Response;
+  try {
+    response = await fetch(new URL(`/v1/lookup/ruc/${ruc}`, base), {
+      headers: { 'X-Api-Key': apiKey }, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(8000),
+    });
+  } catch { throw new AppError('No se pudo conectar con ApiFact. Puedes completar los datos manualmente.', 502); }
+  if (!response.ok) {
+    if (response.status === 404) throw new AppError('El RUC no figura en el padrón cargado en ApiFact.', 404);
+    if (response.status === 429) throw new AppError('ApiFact limitó las consultas. Intenta nuevamente en un momento.', 429);
+    if (response.status === 503) throw new AppError('El padrón RUC no está disponible en ApiFact. Puedes completar los datos manualmente.', 503);
+    throw new AppError('ApiFact no pudo consultar el RUC. Puedes completar los datos manualmente.', 502);
+  }
+  let data: Record<string, unknown>;
+  try { data = await response.json() as Record<string, unknown>; }
+  catch { throw new AppError('ApiFact respondió con datos inválidos.', 502); }
+  if (data.ruc !== ruc || typeof data.stale !== 'boolean' ||
+      (data.name !== null && typeof data.name !== 'string') || (data.address !== null && typeof data.address !== 'string'))
+    throw new AppError('ApiFact respondió con datos inválidos.', 502);
+  return { ruc, name: data.name, address: data.address, stale: data.stale, period: typeof data.period === 'string' ? data.period : null };
 }

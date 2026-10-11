@@ -17,4 +17,4 @@ Desde `web`: `npm test`, `npm run test:postgres`, `npm run typecheck`, `npm run 
 
 ## Estado
 
-Los PDF actuales son documentos internos. La emisión electrónica SUNAT sigue pendiente. También quedan por completar la interfaz de administración de varias empresas y las ampliaciones descritas en [el plan operativo](web/docs/plan-operativo.md).
+Los PDF actuales son documentos internos. La emisión electrónica SUNAT sigue pendiente; [la guía de ApiFact](web/docs/apifact-integracion.md) explica qué está conectado y cómo preparar sus variables. También quedan por completar la interfaz de administración de varias empresas y las ampliaciones descritas en [el plan operativo](web/docs/plan-operativo.md).

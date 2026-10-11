@@ -14,7 +14,7 @@ try{
  const {access}=await import('../server/postgres-auth.ts');
  const {createCompany}=await import('../server/companies.ts');
  const {platformService,invitation,renewInvitation}=await import('../server/platform.ts');
- const {provisionIssuer}=await import('../server/apifact.ts');
+ const {provisionIssuer,apiFactConfigured}=await import('../server/apifact.ts');
  const {pool,authService,tokenHash}=await import('../server/db.ts');runtime=pool();
  assert.equal((await authService('status')).setupNeeded,true);
  const original='Prueba-segura-12345',updated='Nueva-prueba-54321';
@@ -34,21 +34,28 @@ try{
  assert.equal((await admin.query('SELECT legal_name,ubigeo,apifact_issuer_id FROM vega.fiscal_profile WHERE company_id=$1',[created.id])).rows[0].legal_name,input.legalName);
  assert.equal((await admin.query('SELECT apifact_issuer_id FROM vega.fiscal_profile WHERE company_id=$1',[created.id])).rows[0].apifact_issuer_id,null);
  const issuerId=randomUUID(),issuerKey='test-issuer-key-'+randomUUID();
+ const recoveredIssuerId=randomUUID(),recoveredIssuerKey='recovered-issuer-key-'+randomUUID();
+ const recoveryCompany=await createCompany({...input,name:'Empresa para recuperar emisor',ruc:'20600000005',legalName:'Emisor de recuperación',adminEmail:'recovery@example.invalid'},headers,'http://127.0.0.1:3000');
  let apiCalls=0;
  const mock=createServer(async(req,res)=>{
   apiCalls++;
-  assert.equal(req.headers['x-api-key'],'test-admin-key');
-  assert.equal(req.url,'/v1/admin/issuers');
-  assert.equal(req.method,'POST');
-  let body='';for await(const chunk of req)body+=chunk;
-  const input=JSON.parse(body);assert.equal(input.ruc,'20100070970');assert.equal(input.legalName,'Emisor de prueba B');
-  res.writeHead(201,{'content-type':'application/json'});res.end(JSON.stringify({id:issuerId,ruc:input.ruc,apiKey:issuerKey}));
+  assert.equal(req.headers['x-api-key'],'test-admin-key-with-at-least-32-chars');
+  if(req.method==='POST'&&req.url==='/v1/admin/issuers'){
+   let body='';for await(const chunk of req)body+=chunk;
+   const issuer=JSON.parse(body);assert.equal(issuer.ruc,'20100070970');assert.equal(issuer.legalName,'Emisor de prueba B');
+   res.writeHead(201,{'content-type':'application/json'});res.end(JSON.stringify({id:issuerId,ruc:issuer.ruc,apiKey:issuerKey}));return;
+  }
+  const match=req.url.match(/^\/v1\/admin\/issuers\/([a-f0-9-]{36})$/i);
+  if(req.method==='GET'&&match){res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({id:match[1],ruc:match[1]===recoveredIssuerId?'20600000005':'20100070970'}));return;}
+  if(req.method==='POST'&&req.url===`/v1/admin/issuers/${recoveredIssuerId}/api-key`){res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({issuerId:recoveredIssuerId,apiKey:recoveredIssuerKey}));return;}
+  res.writeHead(404,{'content-type':'application/json'});res.end(JSON.stringify({error:'not found'}));
  });
  await new Promise(resolve=>mock.listen(0,'127.0.0.1',resolve));
  try {
   process.env.APIFACT_BASE_URL=`http://127.0.0.1:${mock.address().port}`;
-  process.env.APIFACT_ADMIN_KEY='test-admin-key';
+  process.env.APIFACT_ADMIN_KEY='test-admin-key-with-at-least-32-chars';
   process.env.APIFACT_ENCRYPTION_KEY='a'.repeat(64);
+  assert.equal(apiFactConfigured(),true);
   const linked=await provisionIssuer(headers,created.id,'create');
   assert.equal(linked.issuerId,issuerId);assert.equal(linked.productionEnabled,false);
   assert.equal(apiCalls,1);
@@ -56,8 +63,19 @@ try{
   const encrypted=(await admin.query('SELECT encrypted_key FROM vega.apifact_connection WHERE company_id=$1',[created.id])).rows[0].encrypted_key;
   assert.match(encrypted,/^v1:[a-f0-9]+:[a-f0-9]+:[a-f0-9]+$/);
   assert.ok(!encrypted.includes(issuerKey));
+  const badRucIssuerId=randomUUID();
+  await assert.rejects(provisionIssuer(headers,recoveryCompany.id,'recover',badRucIssuerId),/RUC del emisor no coincide/);
+  assert.equal(apiCalls,2,'un RUC distinto debe detener el flujo antes de rotar su clave');
+  const recovered=await provisionIssuer(headers,recoveryCompany.id,'recover',recoveredIssuerId);
+  assert.equal(recovered.issuerId,recoveredIssuerId);assert.equal(recovered.productionEnabled,false);
+  assert.equal(apiCalls,4);
+  const recoveredEncrypted=(await admin.query('SELECT encrypted_key FROM vega.apifact_connection WHERE company_id=$1',[recoveryCompany.id])).rows[0].encrypted_key;
+  assert.ok(!recoveredEncrypted.includes(recoveredIssuerKey));
   await assert.rejects(provisionIssuer(headers,created.id,'create'),/ya tiene un emisor vinculado/);
-  assert.equal(apiCalls,1);
+  process.env.APIFACT_ENCRYPTION_KEY='invalid';
+  assert.equal(apiFactConfigured(),false);
+  process.env.APIFACT_ENCRYPTION_KEY='a'.repeat(64);
+  assert.equal(apiCalls,4);
  } finally {await new Promise(resolve=>mock.close(resolve));}
  const invitationToken=new URL(created.invitationUrl).searchParams.get('token');
  assert.deepEqual(await invitation('inspect',invitationToken),{company:input.name,email:input.adminEmail});

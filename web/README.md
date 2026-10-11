@@ -23,4 +23,4 @@ Utiliza Respaldar VegaFact.cmd y Restaurar VegaFact.cmd. El respaldo combina pg_
 
 Los registros originales se migraron y verificaron. Las copias históricas del motor anterior están aisladas en backups y no se usan al arrancar. No existe fallback a otro motor.
 
-SUNAT continúa pendiente. Los comprobantes actuales son documentos internos. Ver docs/plan-sunat.md y docs/backend-y-cobertura.md.
+SUNAT continúa pendiente. Los comprobantes actuales son documentos internos. Para preparar la conexión privada y ver qué operaciones de ApiFact están integradas, consulta [la guía de integración](docs/apifact-integracion.md). Ver también docs/plan-sunat.md y docs/backend-y-cobertura.md.
