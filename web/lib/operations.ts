@@ -6,6 +6,12 @@ export type Bottle = {
   state: string;
   location: string;
   date: string;
+  serial?: string | null;
+  brand?: string;
+  owner?: string;
+  manufactured?: string;
+  lastTest?: string;
+  nextInspection?: string;
 };
 export type Client = {
   id?: string;
@@ -92,6 +98,11 @@ export type Order = {
   result: string;
   cost: number;
   nextDate: string;
+  checks?: { item: string; result: string }[];
+  testPressure?: number | null;
+  permanentExpansion?: number | null;
+  disposition?: string;
+  completedDate?: string;
 };
 export type Delivery = {
   id: string;

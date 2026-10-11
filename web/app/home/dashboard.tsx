@@ -1,11 +1,13 @@
 'use client';
 import { Receipt, KeyRound, Cylinder, Wrench, Wallet, ArrowUpRight, Clock } from 'lucide-react';
 import { balance } from '@/lib/operations';
+import { inspectionAlerts } from '@/lib/maintenance';
 import { cash, Badge, Data } from './shared';
 import type { HomeContext } from './use-home-context';
 
 export function DashboardView(ctx: HomeContext) {
   const { ops, bottles, rentals, sales, D, summary, go, available, pending } = ctx;
+  const inspections = inspectionAlerts(bottles, summary.today, 30);
   return (
     <>
       <section className="metrics">
@@ -117,8 +119,10 @@ export function DashboardView(ctx: HomeContext) {
               Clock,
             ],
             [
-              `${bottles.filter((b) => b.date <= new Date(Date.parse(summary.today + 'T12:00:00Z') + 7 * 86400000).toISOString().slice(0, 10)).length} inspecciones próximas`,
-              'Inspecciones previstas en los próximos 7 días',
+              `${inspections.items.length} pruebas e inspecciones`,
+              inspections.overdue.length
+                ? `${inspections.overdue.length} vencidas · ${inspections.upcoming.length} en los próximos 30 días`
+                : 'Vencen en los próximos 30 días',
               'Ver mantenimiento',
               'Mantenimiento',
               Wrench,

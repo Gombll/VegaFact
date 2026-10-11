@@ -92,6 +92,8 @@ export async function executeCommand(
       throw new AppError(
         'Abre una caja de hoy y registra el movimiento en efectivo con fecha de hoy.',
       );
+    if (message.includes('bottle_withdrawn'))
+      throw new AppError('La botella fue retirada de servicio y no puede volver a operar.');
     if (message.includes('cash_insufficient'))
       throw new AppError(
         'No hay efectivo suficiente en caja para esta salida.',

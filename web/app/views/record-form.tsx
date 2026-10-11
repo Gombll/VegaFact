@@ -4,6 +4,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { balance } from '@/lib/operations';
 import { money, today, Field, Pick } from './shared';
 import type { ViewContext } from './shared';
+import { MaintenanceOrderFields, TechnicalResultFields } from './maintenance-forms';
 
 export function RecordForm(ctx: ViewContext) {
   const { ops, bottles, rentals, sales, saving, result, setResult, form, setForm, target, submit, product, user } = ctx;
@@ -318,120 +319,9 @@ export function RecordForm(ctx: ViewContext) {
             <Field name="notes" label="Observaciones de recepción" />
           </>
         )}
-        {form === 'Mantenimiento' && (
-          <>
-            <Pick
-              name="bottle"
-              label="Botella en almacén"
-              values={bottles
-                .filter((x) =>
-                  [
-                    'Disponible',
-                    'En mantenimiento',
-                    'En inspección',
-                    'En recarga',
-                    'Vacía',
-                  ].includes(x.state),
-                )
-                .map((x) => [x.id, `${x.id} · ${x.state}`])}
-            />
-            <Pick
-              name="type"
-              label="Trabajo"
-              values={[
-                'Inspección visual',
-                'Prueba hidrostática',
-                'Prueba de válvulas',
-                'Prueba de fugas',
-                'Reparación',
-                'Recarga',
-              ]}
-            />
-            <Field name="technician" label="Técnico responsable" />
-            <Field
-              name="date"
-              label="Fecha programada"
-              type="date"
-              defaultValue={today}
-            />
-          </>
-        )}
+        {form === 'Mantenimiento' && <MaintenanceOrderFields bottles={bottles} />}
         {form === 'Resultado técnico' && (
-          <>
-            <label htmlFor="technical-result">
-              Resultado
-              <NativeSelect
-                id="technical-result"
-                name="result"
-                required
-                value={result}
-                onChange={(e) => setResult(e.target.value)}
-              >
-                <NativeSelectOption value="" disabled>
-                  Seleccionar
-                </NativeSelectOption>
-                <NativeSelectOption value="Aprobado">
-                  Aprobado
-                </NativeSelectOption>
-                <NativeSelectOption value="Rechazado">
-                  Rechazado
-                </NativeSelectOption>
-              </NativeSelect>
-            </label>
-            <Field
-              name="date"
-              label="Fecha del trabajo"
-              type="date"
-              defaultValue={today}
-            />
-            <Field name="nextDate" label="Próxima inspección" type="date" />
-            <Field
-              name="cost"
-              label="Costo del trabajo (S/)"
-              type="number"
-              min="0"
-              step="0.01"
-              defaultValue={0}
-            />
-            <Field name="notes" label="Trabajo realizado / observaciones" />
-            {result === 'Aprobado' &&
-              ops.orders.find((o) => o.id === target)?.type === 'Recarga' && (
-                <>
-                  <Pick
-                    name="gasProduct"
-                    label="Gas utilizado"
-                    values={ops.products
-                      .filter(
-                        (p) =>
-                          p.kind === 'Gas' &&
-                          p.gas ===
-                            bottles.find(
-                              (b) =>
-                                b.id ===
-                                ops.orders.find((o) => o.id === target)
-                                  ?.bottle,
-                            )?.gas,
-                      )
-                      .map((p) => [
-                        p.id,
-                        p.name + ' · ' + p.stock + ' ' + p.unit,
-                      ])}
-                  />
-                  <Field
-                    name="gasQuantity"
-                    label="Cantidad consumida"
-                    type="number"
-                    min="0.001"
-                    step="0.001"
-                  />
-                  <Field name="lot" label="Lote de gas" />
-                </>
-              )}
-            <p className="info-note">
-              Una inspección aprobada deja el envase vacío; la recarga
-              aprobada lo habilita para alquiler.
-            </p>
-          </>
+          <TechnicalResultFields ops={ops} bottles={bottles} result={result} setResult={setResult} target={target} />
         )}
         {form === 'Usuario' && (
           <>

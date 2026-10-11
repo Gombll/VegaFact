@@ -93,13 +93,41 @@ try {
   const settled=await snapshot('backend-a');
   assert.equal(settled.ops.guarantees[0].state,'Liquidada');
   assert.equal(settled.sales.find(s=>s.id===penaltySale).state,'Pagado');
-  // Technical work closes the order and moves the next hydrostatic test date.
+  // Technical work: checklist, hydrostatic measurements, separate due dates, repair and withdrawal.
+  const pendingOrder=async(bottle)=>(await snapshot('backend-a')).ops.orders.find(o=>o.bottle===bottle&&o.state==='Pendiente').id;
+  const checks=(count,failed=-1)=>Object.fromEntries(Array.from({length:count},(_,i)=>['check-'+i,i===failed?'No conforme':'Conforme']));
+  const bottleRow=async(id)=>(await snapshot('backend-a')).bottles.find(b=>b.id===id);
+  await run('backend-a','Mantenimiento',{bottle:'B-001',type:'Prueba de fugas',technician:'Técnico',date:today()});
+  let order=await pendingOrder('B-001');
+  await assert.rejects(run('backend-a','Resultado técnico',{target:order,result:'Aprobado',date:today(),cost:0,notes:'Fuga',...checks(3,1)}),/no conformes/);
+  await run('backend-a','Resultado técnico',{target:order,result:'Rechazado',disposition:'Reparar',date:today(),cost:0,notes:'Fuga en la unión',...checks(3,1)});
+  assert.equal(await bottleState('B-001'),'Dañada');
+  await assert.rejects(run('backend-a','Mantenimiento',{bottle:'B-001',type:'Recarga',technician:'Técnico',date:today()}),/Repara/);
+  await run('backend-a','Mantenimiento',{bottle:'B-001',type:'Reparación',technician:'Técnico',date:today()});
+  await run('backend-a','Resultado técnico',{target:await pendingOrder('B-001'),result:'Aprobado',date:today(),cost:35,notes:'Empaque cambiado',...checks(2)});
+  assert.equal(await bottleState('B-001'),'Vacía');
+  const hydroDue=(await bottleRow('B-001')).date;
+  await run('backend-a','Mantenimiento',{bottle:'B-001',type:'Inspección visual',technician:'Técnico',date:today()});
+  await run('backend-a','Resultado técnico',{target:await pendingOrder('B-001'),result:'Aprobado',date:today(),nextInspection:plus(180),cost:0,notes:'Sin observaciones',...checks(4)});
+  let serviced=await bottleRow('B-001');
+  assert.equal(serviced.date,hydroDue,'a visual inspection must not move the hydrostatic due date');
+  assert.equal(serviced.nextInspection,plus(180));
   await run('backend-a','Mantenimiento',{bottle:'B-001',type:'Prueba hidrostática',technician:'Técnico',date:today()});
-  const order=(await snapshot('backend-a')).ops.orders.find(o=>o.bottle==='B-001'&&o.state==='Pendiente').id;
-  await run('backend-a','Resultado técnico',{target:order,result:'Aprobado',date:today(),nextDate:plus(1825),cost:20,notes:'Sin fugas'});
-  const serviced=(await snapshot('backend-a')).bottles.find(b=>b.id==='B-001');
+  order=await pendingOrder('B-001');
+  await assert.rejects(run('backend-a','Resultado técnico',{target:order,result:'Aprobado',date:today(),nextDate:plus(1825),testPressure:250,permanentExpansion:12,cost:20,notes:'Prueba',...checks(4)}),/10 %/);
+  await run('backend-a','Resultado técnico',{target:order,result:'Aprobado',date:today(),nextDate:plus(1825),testPressure:250,permanentExpansion:4.5,cost:20,notes:'Sin fugas',...checks(4)});
+  serviced=await bottleRow('B-001');
   assert.equal(serviced.state,'Vacía');
   assert.equal(serviced.date,plus(1825));
+  assert.equal(serviced.lastTest,today());
+  const closed=(await snapshot('backend-a')).ops.orders.find(o=>o.id===order);
+  assert.equal(closed.testPressure,250);
+  assert.equal(closed.checks.length,4);
+  await run('backend-a','Botella',{code:'B-002',gas:'Argón',date:plus(30),lastTest:plus(-1795),capacity:'6 m³',state:'Vacía'});
+  await run('backend-a','Mantenimiento',{bottle:'B-002',type:'Prueba hidrostática',technician:'Técnico',date:today()});
+  await run('backend-a','Resultado técnico',{target:await pendingOrder('B-002'),result:'Rechazado',disposition:'Retirar de servicio',date:today(),testPressure:250,permanentExpansion:15,cost:20,notes:'Expansión excesiva',...checks(4,2)});
+  assert.equal(await bottleState('B-002'),'Retirada de servicio');
+  await assert.rejects(run('backend-a','Mantenimiento',{bottle:'B-002',type:'Reparación',technician:'Técnico',date:today()}),/no está disponible/);
   // Quote conversion, cancellation with stock return and refund.
   await run('backend-a','Cotización',{client:'12345678',items:[{product:'GAS',quantity:1,price:10,discount:0}],taxRate:18});
   const quote=(await snapshot('backend-a')).quotes[0].id;

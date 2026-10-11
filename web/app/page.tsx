@@ -387,13 +387,42 @@ export default function Home() {
                 <dd>{detail.gas}</dd>
                 <dt>Capacidad</dt>
                 <dd>{detail.capacity}</dd>
-                <dt>Propietario de ejemplo</dt>
-                <dd>Vega Gases</dd>
+                <dt>Propietario</dt>
+                <dd>{detail.owner || 'Empresa'}</dd>
+                {detail.serial && (
+                  <>
+                    <dt>Serie</dt>
+                    <dd>{detail.serial}{detail.brand ? ` · ${detail.brand}` : ''}</dd>
+                  </>
+                )}
                 <dt>Ubicación actual</dt>
                 <dd>{detail.location}</dd>
-                <dt>Próxima prueba</dt>
+                <dt>Última prueba hidrostática</dt>
+                <dd>{detail.lastTest || 'Sin registro'}</dd>
+                <dt>Próxima prueba hidrostática</dt>
                 <dd>{detail.date}</dd>
+                <dt>Próxima inspección periódica</dt>
+                <dd>{detail.nextInspection || 'Sin programar'}</dd>
               </dl>
+              <h3>Historial técnico</h3>
+              <div className="timeline">
+                {ops.orders.some((o) => o.bottle === detail.id) ? (
+                  ops.orders
+                    .filter((o) => o.bottle === detail.id)
+                    .map((o) => (
+                      <div key={o.id}>
+                        <i />
+                        <strong>{o.type}</strong>
+                        <small>
+                          {o.completedDate || o.date} · {o.technician} · {o.state === 'Pendiente' ? 'Pendiente' : o.result}
+                        </small>
+                        {o.disposition && <small>Destino: {o.disposition}</small>}
+                      </div>
+                    ))
+                ) : (
+                  <p className="info-note">No hay trabajos técnicos registrados para esta botella.</p>
+                )}
+              </div>
               <h3>Historial de movimientos</h3>
               <div className="timeline">
                 {ops.history.filter((h) => h.bottle === detail.id).length ? (

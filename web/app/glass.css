@@ -531,3 +531,22 @@ option { color: var(--vf-ink); background: var(--vf-surface); }
   .platform-header__actions { flex-wrap: wrap; gap: .5rem; }
   .top-right > .demo-tag { display: none; }
 }
+
+/* Maintenance: danger status, technical checklist and result details. */
+.status.red, .red { background-color: var(--vf-danger-bg); color: var(--vf-danger-ink); }
+.dark .status.red, .dark .red { border-color: transparent; }
+.technical-order-summary { grid-column: 1 / -1; margin: 0; border-radius: var(--vf-radius-control); background: var(--vf-surface-soft); }
+.technical-checklist { grid-column: 1 / -1; display: grid; gap: 10px; margin: 0; padding: 16px 18px; border: 1px solid var(--vf-border); border-radius: var(--vf-radius-control); }
+.technical-checklist legend { padding: 0 6px; font-weight: 600; }
+.technical-checklist > button { justify-self: start; }
+.technical-check { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-bottom: 10px; border-bottom: 1px solid var(--vf-border); }
+.technical-check > span { flex: 1 1 220px; font-size: 13px; }
+.technical-check > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.check-option { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--vf-border-strong); border-radius: 999px; font-size: 12px; cursor: pointer; }
+.check-option input { accent-color: currentColor; margin: 0; }
+.check-option:has(input:focus-visible) { outline: 3px solid var(--vf-focus-soft); outline-offset: 1px; }
+.check-option--pass:has(input:checked) { background: var(--vf-success-bg); color: var(--vf-success-ink); border-color: transparent; }
+.check-option--fail:has(input:checked) { background: var(--vf-danger-bg); color: var(--vf-danger-ink); border-color: transparent; }
+.check-option--na:has(input:checked) { background: var(--vf-surface-soft); color: var(--vf-muted); }
+.technical-result { display: grid; gap: 2px; }
+.technical-result small { color: var(--vf-muted); }

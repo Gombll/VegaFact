@@ -46,7 +46,9 @@ export function Badge({ s }: { s: string }) {
     <span
       className={
         'status ' +
-        (/Vencido|Pendiente|mantenimiento/.test(s)
+        (/Dañada|Retirada|Rechazado|Perdida/.test(s)
+          ? 'red'
+          : /Vencido|Pendiente|mantenimiento/.test(s)
           ? 'amber'
           : /Disponible|Pagado|Devuelto/.test(s)
             ? 'green'

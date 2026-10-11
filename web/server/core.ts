@@ -122,7 +122,7 @@ export const today = () =>
     month: '2-digit',
     day: '2-digit',
   }).format(new Date());
-export function choice(value: unknown, values: string[], name: string): string {
+export function choice(value: unknown, values: readonly string[], name: string): string {
   if (typeof value !== 'string' || !values.includes(value))
     throw new AppError(`${name}: opción inválida.`);
   return value;
@@ -188,7 +188,7 @@ export async function readState(db: Database, actor: Actor) {
     purchasing = ['Administrador', 'Contador'].includes(actor.role);
   const queries = [
     "SELECT *,next_sale AS nextSale FROM company_settings WHERE id='main'",
-    'SELECT * FROM bottle ORDER BY id',
+    'SELECT b.*,b.last_test AS lastTest,b.next_inspection AS nextInspection FROM bottle b ORDER BY b.id',
     finance
       ? 'SELECT id,doc,name,contact,address,email,credit_cents/100.0 AS credit,0 AS debt FROM client ORDER BY name'
       : 'SELECT id,doc,name,contact,address,0 AS debt FROM client ORDER BY name',
@@ -207,7 +207,7 @@ export async function readState(db: Database, actor: Actor) {
     finance
       ? "SELECT g.id,g.rental_id AS rental,c.id AS clientId,c.name AS client,g.amount_cents/100.0 AS amount,g.state,g.date,g.method,CASE WHEN g.state='Retenida' THEN (g.amount_cents-COALESCE((SELECT SUM(amount_cents) FROM guarantee_transaction WHERE guarantee_id=g.id),0))/100.0 ELSE 0 END AS remaining FROM guarantee g JOIN client c ON c.id=g.client_id ORDER BY g.date DESC"
       : 'SELECT id FROM guarantee WHERE 0',
-    `SELECT id,bottle_id AS bottle,type,technician,date,state,result,${finance ? 'cost_cents/100.0' : '0'} AS cost,next_date AS nextDate FROM service_order ORDER BY date DESC`,
+    `SELECT id,bottle_id AS bottle,type,technician,date,state,result,${finance ? 'cost_cents/100.0' : '0'} AS cost,next_date AS nextDate,checks,test_pressure AS testPressure,permanent_expansion AS permanentExpansion,disposition,completed_date AS completedDate FROM service_order ORDER BY date DESC`,
     `SELECT d.id,d.rental_id AS rental,d.bottle_id AS bottle,c.name AS client,d.address,d.responsible,d.date,d.state,d.condition,d.residual,${finance ? 'd.penalty_cents/100.0' : '0'} AS penalty FROM delivery d JOIN client c ON c.id=d.client_id ORDER BY d.date DESC`,
     'SELECT id,bottle_id AS bottle,date,action,location,note FROM bottle_history ORDER BY date DESC',
     admin

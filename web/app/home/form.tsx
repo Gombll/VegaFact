@@ -138,6 +138,7 @@ export function HomeForm(ctx: HomeContext) {
                 <option>Tercero</option>
               </select>
             </label>
+            {field('lastTest', 'Última prueba hidrostática (opcional)', 'date', { required: false })}
             {field('date', 'Próxima prueba hidrostática', 'date')}
           </>
         ) : (

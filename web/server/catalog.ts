@@ -67,8 +67,11 @@ export async function catalogCommand(ctx: CommandContext) {
       ['Disponible', 'Vacía'],
       'Estado inicial',
     );
+    const lastTest = p.lastTest ? dt('lastTest') : '';
+    if (lastTest && (lastTest > today() || lastTest >= next))
+      throw new AppError('La última prueba debe ser pasada y anterior a la próxima.');
     add(
-      'INSERT INTO bottle (id,gas,symbol,capacity,state,location,date,serial,brand,owner,manufactured) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO bottle (id,gas,symbol,capacity,state,location,date,serial,brand,owner,manufactured,last_test) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
       code,
       gas,
       symbols[gas],
@@ -84,6 +87,7 @@ export async function catalogCommand(ctx: CommandContext) {
         'Propietario',
       ),
       p.manufactured ? dt('manufactured') : '',
+      lastTest,
     );
     log(
       code,
