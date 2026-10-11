@@ -69,11 +69,67 @@ try {
   await run('backend-a','Pago a proveedor',{purchase:purchases.purchases[0].id,amount:5,date:today(),method:'Efectivo',reference:'Pago'});
   assert.equal((await snapshot('backend-a')).purchases[0].paid,5);
   assert.equal((await snapshot('backend-b')).purchases.length,0);
+  // Rental lifecycle: reservation, renewal, guarantee, delivery, damaged return, penalty and guarantee settlement.
+  const plus=(days)=>{ const d=new Date(today()+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+days); return d.toISOString().slice(0,10); };
+  const bottleState=async(id)=>(await snapshot('backend-a')).bottles.find(b=>b.id===id).state;
+  await run('backend-a','Botella',{code:'B-001',gas:'Oxígeno',date:plus(365),capacity:'10 m³',state:'Disponible'});
+  await run('backend-a','Alquiler',{client:'12345678',bottles:['B-001'],start:today(),date:plus(30),rate:5,period:'día',address:'Lima'});
+  const rental=(await snapshot('backend-a')).rentals[0].id;
+  assert.equal(await bottleState('B-001'),'Reservada');
+  await run('backend-a','Renovar',{target:rental,date:plus(40)});
+  await run('backend-a','Garantía',{rental,amount:50,date:today(),method:'Transferencia'});
+  await run('backend-a','Entrega',{rental,address:'Lima',responsible:'Chofer',date:today(),condition:'Buen estado'});
+  const delivery=(await snapshot('backend-a')).ops.deliveries.find(d=>d.rental===rental&&d.state==='Programada').id;
+  await run('backend-a','Confirmar entrega',{target:delivery});
+  assert.equal(await bottleState('B-001'),'Alquilada');
+  await run('backend-a','Devolución',{target:rental,date:today(),condition:'Con daños',responsible:'Almacén',residual:10,penalty:15,notes:'Válvula golpeada'});
+  assert.equal(await bottleState('B-001'),'En mantenimiento');
+  const returned=(await snapshot('backend-a')).ops.deliveries.find(d=>d.rental===rental&&d.state==='Devuelto').id;
+  const penaltySale=String((await run('backend-a','Generar penalidad',{delivery:returned,amount:15,reason:'Daño en válvula'})).penaltyCharges[0].sale);
+  assert.equal(Number(penaltySale.split('-')[1]),Number(sale.split('-')[1])+1,'internal numbering must stay consecutive');
+  const guarantee=(await snapshot('backend-a')).ops.guarantees[0].id;
+  await run('backend-a','Aplicar garantía',{target:guarantee,sale:penaltySale,amount:15});
+  await run('backend-a','Devolver garantía',{target:guarantee,method:'Transferencia'});
+  const settled=await snapshot('backend-a');
+  assert.equal(settled.ops.guarantees[0].state,'Liquidada');
+  assert.equal(settled.sales.find(s=>s.id===penaltySale).state,'Pagado');
+  // Technical work closes the order and moves the next hydrostatic test date.
+  await run('backend-a','Mantenimiento',{bottle:'B-001',type:'Prueba hidrostática',technician:'Técnico',date:today()});
+  const order=(await snapshot('backend-a')).ops.orders.find(o=>o.bottle==='B-001'&&o.state==='Pendiente').id;
+  await run('backend-a','Resultado técnico',{target:order,result:'Aprobado',date:today(),nextDate:plus(1825),cost:20,notes:'Sin fugas'});
+  const serviced=(await snapshot('backend-a')).bottles.find(b=>b.id==='B-001');
+  assert.equal(serviced.state,'Vacía');
+  assert.equal(serviced.date,plus(1825));
+  // Quote conversion, cancellation with stock return and refund.
+  await run('backend-a','Cotización',{client:'12345678',items:[{product:'GAS',quantity:1,price:10,discount:0}],taxRate:18});
+  const quote=(await snapshot('backend-a')).quotes[0].id;
+  const quoteSale=String((await run('backend-a','Convertir cotización',{target:quote,condition:'Crédito'})).quotes[0].saleId);
+  const stockBefore=(await snapshot('backend-a')).ops.products[0].stock;
+  await run('backend-a','Pago',{sale:quoteSale,amount:5,date:today(),method:'Transferencia',reference:'Adelanto'});
+  await run('backend-a','Anular venta',{sale:quoteSale,reason:'Error de precio',stock:'recibido'});
+  await run('backend-a','Reembolso',{sale:quoteSale,amount:5,date:today(),method:'Transferencia',reference:'Devolución'});
+  const cancelled=await snapshot('backend-a');
+  assert.equal(cancelled.sales.find(s=>s.id===quoteSale).state,'Anulado');
+  assert.equal(cancelled.ops.products[0].stock,stockBefore+1);
+  assert.equal(cancelled.refunds.length,1);
+  // Users, company settings and cash closing.
+  await run('backend-a','Usuario',{name:'Ventas',email:'ventas@example.invalid',role:'Vendedor'});
+  const seller=(await snapshot('backend-a')).ops.users.find(u=>u.email==='ventas@example.invalid').id;
+  await run('backend-a','Estado usuario',{target:seller});
+  assert.equal((await snapshot('backend-a')).ops.users.find(u=>u.id===seller).state,'Inactivo');
+  const series=String(cancelled.ops.company.series);
+  await run('backend-a','Empresa',{name:'Backend A',ruc:'20123456789',address:'Lima',warehouse:'Principal',series,tax:18});
+  const session=(await snapshot('backend-a')).cashSessions.find(c=>!c.closed).id;
+  await run('backend-a','Movimiento de caja',{session,kind:'Ingreso manual',amount:20,note:'Fondo'});
+  const balance=(await snapshot('backend-a')).cashSessions.find(c=>c.id===session).balance;
+  await run('backend-a','Cerrar caja',{session,counted:balance,note:''});
+  assert.ok((await snapshot('backend-a')).cashSessions.find(c=>c.id===session).closed);
+  assert.equal((await snapshot('backend-b')).rentals.length,0);
   // Pool reuse must never retain the previous tenant context.
   const connection=await runtime.connect();
   try { assert.equal((await connection.query('SELECT count(*) AS n FROM vega.sale')).rows[0].n,'0'); }
   finally { connection.release(); }
-  console.log('PASS: real backend commands on PostgreSQL: sales, stock, cash, payments, purchases, documents, idempotency and tenant isolation.');
+  console.log('PASS: real backend commands on PostgreSQL: sales, quotes, cancellations, rentals, guarantees, penalties, maintenance, users, stock, cash, payments, purchases, documents, idempotency and tenant isolation.');
 } finally {
   if(runtime) await runtime.end();
   await admin.query(`DROP OWNED BY ${role}; DROP ROLE IF EXISTS ${role}`);
