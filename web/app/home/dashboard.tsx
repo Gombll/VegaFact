@@ -1,7 +1,7 @@
 'use client';
 import { Receipt, KeyRound, Cylinder, Wrench, Wallet, ArrowUpRight, Clock } from 'lucide-react';
 import { balance } from '@/lib/operations';
-import { inspectionAlerts } from '@/lib/maintenance';
+import { inspectionAlerts, overdueText } from '@/lib/maintenance';
 import { cash, Badge, Data } from './shared';
 import type { HomeContext } from './use-home-context';
 
@@ -121,7 +121,7 @@ export function DashboardView(ctx: HomeContext) {
             [
               `${inspections.items.length} pruebas e inspecciones`,
               inspections.overdue.length
-                ? `${inspections.overdue.length} vencidas · ${inspections.upcoming.length} en los próximos 30 días`
+                ? `${overdueText(inspections.overdue.length)} · ${inspections.upcoming.length} en los próximos 30 días`
                 : 'Vencen en los próximos 30 días',
               'Ver mantenimiento',
               'Mantenimiento',

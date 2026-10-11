@@ -2,7 +2,7 @@
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { inspectionAlerts } from '@/lib/maintenance';
+import { inspectionAlerts, overdueText } from '@/lib/maintenance';
 import { Rows, today } from './shared';
 import type { ViewContext } from './shared';
 
@@ -22,7 +22,7 @@ export function MaintenanceView(ctx: ViewContext) {
     <Tabs defaultValue="vencimientos">
       <TabsList>
         <TabsTrigger value="vencimientos">
-          Vencimientos{alerts.overdue.length ? ` (${alerts.overdue.length} vencidas)` : ''}
+          Vencimientos{alerts.overdue.length ? ` (${overdueText(alerts.overdue.length)})` : ''}
         </TabsTrigger>
         <TabsTrigger value="pendientes">Botellas por revisar</TabsTrigger>
         <TabsTrigger value="ordenes">Órdenes técnicas</TabsTrigger>
@@ -34,7 +34,7 @@ export function MaintenanceView(ctx: ViewContext) {
             <div>
               <h2>Pruebas e inspecciones por vencer</h2>
               <p>
-                {alerts.overdue.length} vencidas y {alerts.upcoming.length} en los próximos 30 días. Las botellas
+                {overdueText(alerts.overdue.length)} y {alerts.upcoming.length} en los próximos 30 días. Las botellas
                 retiradas de servicio no se incluyen.
               </p>
             </div>

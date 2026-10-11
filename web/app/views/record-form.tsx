@@ -13,7 +13,7 @@ export function RecordForm(ctx: ViewContext) {
       <div className="section-heading">
         <div>
           <h2>
-            {target ? 'Actualizar' : 'Registrar'} {form.toLowerCase()}
+            {target && form !== 'Resultado técnico' ? 'Actualizar' : 'Registrar'} {form.toLowerCase()}
           </h2>
           <p>Los cambios se validan y guardan en el servidor.</p>
         </div>

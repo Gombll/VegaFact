@@ -119,6 +119,8 @@ const addDays = (day: string, days: number) => {
 export const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86400000);
 
+export const overdueText = (count: number) => `${count} ${count === 1 ? 'vencida' : 'vencidas'}`;
+
 type Dated = { id: string; state: string; date: string; nextInspection?: string };
 export type DueItem<T> = { bottle: T; kind: 'Prueba hidrostática' | 'Inspección periódica'; due: string; days: number };
 

@@ -543,7 +543,8 @@ option { color: var(--vf-ink); background: var(--vf-surface); }
 .technical-check > span { flex: 1 1 220px; font-size: 13px; }
 .technical-check > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .check-option { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--vf-border-strong); border-radius: 999px; font-size: 12px; cursor: pointer; }
-.check-option input { accent-color: currentColor; margin: 0; }
+.record-form .check-option { flex-direction: row; }
+.record-form .check-option input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; border-radius: 50%; background: none; accent-color: currentColor; flex: none; }
 .check-option:has(input:focus-visible) { outline: 3px solid var(--vf-focus-soft); outline-offset: 1px; }
 .check-option--pass:has(input:checked) { background: var(--vf-success-bg); color: var(--vf-success-ink); border-color: transparent; }
 .check-option--fail:has(input:checked) { background: var(--vf-danger-bg); color: var(--vf-danger-ink); border-color: transparent; }
