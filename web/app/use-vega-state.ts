@@ -26,6 +26,7 @@ export type Snapshot = {
   supplierRefunds: { id: string; purchase: string; amount: number; date: string; method: string; reference: string }[];
   inventoryCounts: { id: string; warehouse: string; date: string; note: string; created: string; actor: string }[];
   inventoryCountLines: { id: string; count: string; product: string; expected: number; counted: number; difference: number }[];
+  clientAddresses: { id: string; client: string; label: string; address: string; contact: string; phone: string }[];
   purchasePayments: { id: string; purchase: string; amount: number; date: string; method: string; reference: string }[];
   guaranteeTransactions: {
     id: string;
@@ -122,7 +123,7 @@ const empty: Snapshot = {
   evidence: [],
   drivers: [], routes: [], routeStops: [], vehicles: [], incidents: [],
   warehouses: [], warehouseStock: [], transfers: [],
-  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [], purchaseOrders: [], purchaseOrderLines: [], purchaseReturns: [], supplierRefunds: [], inventoryCounts: [], inventoryCountLines: [],
+  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [], purchaseOrders: [], purchaseOrderLines: [], purchaseReturns: [], supplierRefunds: [], inventoryCounts: [], inventoryCountLines: [], clientAddresses: [],
   guaranteeTransactions: [],
   penaltyCharges: [],
   cashSessions: [],
@@ -178,8 +179,11 @@ export function useVegaState() {
   useEffect(() => {
     current.current = state;
   }, [state]);
+  // Only the first load shows the loading screen; later reloads refresh in place so open panels
+  // and half-filled forms survive (the loading screen unmounts the whole workspace).
+  const loaded = useRef(false);
   const reload = useCallback(async () => {
-    setLoading(true);
+    if (!loaded.current) setLoading(true);
     try {
       const response = await fetch('/api/state', { cache: 'no-store' });
       const body = (await response.json()) as Snapshot & { error?: string };
@@ -190,6 +194,7 @@ export function useVegaState() {
       setState(body);
       setStatus(0);
       setError('');
+      loaded.current = true;
     } catch (e) {
       setError(
         e instanceof Error ? e.message : 'No se pudo conectar al servidor.',
