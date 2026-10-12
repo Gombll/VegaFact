@@ -597,3 +597,16 @@ option { color: var(--vf-ink); background: var(--vf-surface); }
 .client-facts > div { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--vf-border); border-radius: var(--vf-radius-control); }
 .client-facts small { color: var(--vf-muted); }
 .client-address { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--vf-border); }
+
+/* Reports. */
+.report-range { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 0 0 16px; }
+.report-range label { min-width: 160px; }
+.report-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.report-tiles > div { display: grid; gap: 2px; padding: 14px; border: 1px solid var(--vf-border); border-radius: var(--vf-radius-control); }
+.report-tiles strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.report-tiles small { color: var(--vf-muted); }
+.reports h3 { margin: 22px 0 8px; }
+@media print {
+  .vega-sidebar, .toolbar, .heading-actions, .report-range input, header.top, .page-footer, [data-slot='sidebar'] { display: none !important; }
+  .reports { box-shadow: none; border: 0; }
+}

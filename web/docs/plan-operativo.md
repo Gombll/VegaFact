@@ -17,7 +17,7 @@ SUNAT se implementará al final, según la prioridad indicada por la empresa.
 6c. **Completado: etiquetas QR, escaneo e informe técnico.** Hojas A4 de etiquetas 70 × 37 mm, escaneo con cámara o lectora en búsqueda, alquiler y órdenes técnicas, y orden de trabajo o informe técnico en PDF. Ver `etiquetas-qr.md`. Punto 6 completo (ver 6e).
 6d. **Completado: firma trazada en pantalla.** Panel táctil en la evidencia de entrega, origen de la firma registrado e incrustado en la constancia. Ver `evidencia-de-entrega.md`.
 6e. **Completado: vehículos, carga, incidencias y reprogramación.** Capacidad por vehículo, botellas en transporte durante la ruta, incidencias por parada con retorno al almacén y reprogramación de entregas. Ver `reparto.md`.
-7. **Pendiente: reportes ampliados.** Costos/utilidad, XLSX y conciliación financiera.
+7. **Completado: reportes ampliados.** Resumen del periodo, rentabilidad estimada por producto y cliente, antigüedad de cuentas por cobrar, botellas, rotación y garantías, con exportación Excel e impresión. Ver `reportes.md`. Pendiente: conciliación bancaria.
 8. **Último: SUNAT.** Seguir `plan-sunat.md` cuando se complete la preparación operativa.
 
 ## Uso de las anulaciones

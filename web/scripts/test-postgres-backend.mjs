@@ -11,6 +11,7 @@ import { buildPdf } from '../server/pdf.ts';
 import { PDFDocument } from 'pdf-lib';
 import { crc32, deflateSync } from 'node:zlib';
 import { createEvidence } from '../server/evidence.ts';
+import { buildReport } from '../server/reports.ts';
 
 const database=process.env.VEGA_PG_TEST_DATABASE;
 if (!/^vegafact_test_[a-f0-9]{32}$/.test(database||'')) throw new Error('Only an isolated test database is allowed.');
@@ -309,6 +310,22 @@ try {
   assert.equal(statement.source.summary.at(-1)[0],'SALDO');
   assert.ok((await PDFDocument.load(await buildPdf(statement.source))).getPageCount()>0);
   await assert.rejects(context('backend-a',(db,actor)=>documentSource(db,{...actor,role:'Técnico'},'client-statement','12345678')),/financieros/);
+  // Reports: internally consistent totals; costs only for roles that may see purchase prices.
+  const mgmt=await context('backend-a',(db,actor)=>buildReport(db,actor,{from:plus(-30),to:today()}));
+  const sum=(rows,key)=>Math.round(rows.reduce((n,r)=>n+r[key],0)*100)/100;
+  assert.ok(mgmt.summary.documents>0);
+  assert.equal(sum(mgmt.daily,'total'),mgmt.summary.total);
+  assert.equal(sum(mgmt.products,'revenue'),mgmt.summary.subtotal);
+  assert.equal(sum(mgmt.clients,'revenue'),mgmt.summary.subtotal);
+  assert.equal(sum(mgmt.aging,'total'),sum(mgmt.receivables,'balance'));
+  const gasRow=mgmt.products.find(r=>r.key==='GAS');
+  assert.ok(gasRow.cost>0 && gasRow.margin===Math.round((gasRow.revenue-gasRow.cost)*100)/100);
+  assert.ok(mgmt.bottlesByState.some(b=>b.state==='Retirada de servicio'));
+  assert.ok(mgmt.rotation.some(r=>r.bottle==='D-1'&&r.rentals>=1&&r.days>=1));
+  const sellerReport=await context('backend-a',(db,actor)=>buildReport(db,{...actor,role:'Vendedor'},{}));
+  assert.equal(sellerReport.costs,false);
+  assert.ok(sellerReport.products.every(r=>!('cost' in r)));
+  await assert.rejects(context('backend-a',(db,actor)=>buildReport(db,{...actor,role:'Técnico'},{})),/reportes financieros/);
   // Pool reuse must never retain the previous tenant context.
   const connection=await runtime.connect();
   try { assert.equal((await connection.query('SELECT count(*) AS n FROM vega.sale')).rows[0].n,'0'); }
