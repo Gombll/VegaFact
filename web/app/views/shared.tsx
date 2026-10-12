@@ -39,6 +39,7 @@ export type Props = {
   saving: boolean;
   documents: SavedDocument[];
   reload: () => Promise<void>;
+  clientAddresses: { id: string; client: string; label: string; address: string; contact: string; phone: string }[];
 };
 /** Page state and actions owned by ExtendedViews and shared by every view. */
 export type ViewContext = Props & {
@@ -115,6 +116,7 @@ export function Field({
   max?: string | number;
   maxLength?: number;
   pattern?: string;
+  list?: string;
 }) {
   return (
     <label>

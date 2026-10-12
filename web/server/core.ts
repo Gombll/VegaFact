@@ -154,6 +154,8 @@ const permissions: Record<string, string[]> = {
   'Devolución a proveedor': ['Contador'],
   'Reembolso de proveedor': ['Contador'],
   Cliente: ['Vendedor'],
+  'Dirección de cliente': ['Vendedor'],
+  'Quitar dirección': ['Vendedor'],
   Botella: ['Almacenero'],
   Venta: ['Vendedor'],
   Cotización: ['Vendedor'],
@@ -279,6 +281,7 @@ export async function readState(db: Database, actor: Actor) {
     purchasing ? 'SELECT id,purchase_id AS purchase,amount_cents/100.0 AS amount,date,method,reference FROM supplier_refund ORDER BY rowid DESC' : 'SELECT id FROM supplier_refund WHERE 0',
     'SELECT c.id,c.warehouse_id AS warehouse,c.date,c.note,c.created_at AS created,u.name AS actor FROM inventory_count c JOIN app_user u ON u.id=c.actor_id ORDER BY c.rowid DESC',
     'SELECT id,count_id AS "count",product_id AS product,expected,counted,difference FROM inventory_count_line ORDER BY rowid',
+    'SELECT id,client_id AS client,label,address,contact,phone FROM client_address WHERE active ORDER BY rowid',
   ];
   const r = await db.batch(queries.map((q) => db.prepare(q)));
   const company = r[0].results[0] as Record<string, unknown>;
@@ -341,5 +344,6 @@ export async function readState(db: Database, actor: Actor) {
     supplierRefunds: r[39].results,
     inventoryCounts: r[40].results,
     inventoryCountLines: r[41].results,
+    clientAddresses: r[42].results,
   };
 }

@@ -5,6 +5,7 @@ import { balance } from '@/lib/operations';
 import { money, today, Field, Pick } from './shared';
 import type { ViewContext } from './shared';
 import { MaintenanceOrderFields, TechnicalResultFields } from './maintenance-forms';
+import { AddressSuggestions, addressListId } from '../address-suggestions';
 
 export function RecordForm(ctx: ViewContext) {
   const { ops, bottles, rentals, sales, saving, result, setResult, form, setForm, target, submit, product, user, notice } = ctx;
@@ -271,7 +272,8 @@ export function RecordForm(ctx: ViewContext) {
                 .filter((x) => x.state !== 'Devuelto')
                 .map((x) => [x.id, `${x.id} · ${x.bottle}`])}
             />
-            <Field name="address" label="Dirección de entrega" />
+            <Field name="address" label="Dirección de entrega" list={addressListId} />
+            <AddressSuggestions state={{ clients: ctx.clients, clientAddresses: ctx.clientAddresses }} />
             <Field name="responsible" label="Responsable" />
             <Field
               name="date"
@@ -387,6 +389,11 @@ export function RecordForm(ctx: ViewContext) {
               step="0.01"
               defaultValue={ops.company.tax}
             />
+            <label className="wide-field">
+              Condiciones generales del contrato de alquiler
+              <textarea name="contractTerms" maxLength={4000} rows={5} defaultValue={ops.company.contract_terms ?? ''} placeholder="Responsabilidad por daños o pérdida, uso permitido, plazos de devolución, penalidades…" />
+            </label>
+            <p className="info-note">Se imprimen en cada contrato de alquiler, después de las condiciones propias del alquiler. Revísalas con tu asesor legal.</p>
           </>
         )}
         <div className="form-actions">

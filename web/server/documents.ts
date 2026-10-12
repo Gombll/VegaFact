@@ -49,6 +49,7 @@ export async function documentSource(
       'guarantee',
       'purchase',
       'purchase-payment',
+      'client-statement',
     ].includes(kind)
   )
     throw new AppError('Tipo de documento inválido.');
@@ -305,6 +306,48 @@ export async function documentSource(
       'Condiciones: ' +
         (record.conditions || 'Sin condiciones adicionales registradas.'),
       'Los importes corresponden a la tarifa por período de cada cilindro. No representan el total liquidado del alquiler.',
+      company.contract_terms ? 'Condiciones generales: ' + company.contract_terms : '',
+    ].filter(Boolean);
+  }
+  let summaryRows: PdfSource['summary'];
+  if (kind === 'client-statement') {
+    record = await db
+      .prepare("SELECT c.*,c.name AS client_name,c.doc AS client_doc,c.address AS client_address,to_char(current_timestamp AT TIME ZONE 'America/Lima','YYYY-MM-DD') AS date FROM client c WHERE c.id=?")
+      .bind(id)
+      .first<Row>();
+    if (!record) throw new AppError('Cliente no encontrado.', 404);
+    // Charges are valid internal documents; credits are payments applied to them. Cancelled documents are excluded.
+    const entries = (
+      await db
+        .prepare(
+          "SELECT s.date,s.id AS ref,s.concept AS detail,s.total_cents AS amount,0 AS ord FROM sale s WHERE s.client_id=? AND s.state<>'Anulado' UNION ALL SELECT p.date,p.sale_id AS ref,p.method || CASE WHEN p.reference<>'' THEN ' · ' || p.reference ELSE '' END AS detail,-p.amount_cents AS amount,1 AS ord FROM payment p JOIN sale s ON s.id=p.sale_id WHERE p.client_id=? AND s.state<>'Anulado' ORDER BY 1,5,2",
+        )
+        .bind(id, id)
+        .all<Row>()
+    ).results;
+    let running = 0;
+    rows = entries.map((e) => {
+      running += Number(e.amount);
+      const amount = Number(e.amount) / 100;
+      return {
+        description: `${e.date} · ${amount >= 0 ? 'Cargo' : 'Abono'} ${e.ref} · ${e.detail} · Saldo S/ ${(running / 100).toFixed(2)}`,
+        quantity: 1,
+        price: amount,
+        discount: 0,
+        total: amount,
+      };
+    });
+    const charges = entries.filter((e) => Number(e.amount) > 0).reduce((n, e) => n + Number(e.amount), 0) / 100;
+    const credits = -entries.filter((e) => Number(e.amount) < 0).reduce((n, e) => n + Number(e.amount), 0) / 100;
+    title = 'Estado de cuenta';
+    total = charges - credits;
+    summaryRows = [['Cargos', charges], ['Abonos', credits], ['SALDO', total]];
+    const held = await db.prepare("SELECT COALESCE(SUM(amount_cents),0) AS n FROM guarantee WHERE client_id=? AND state='Retenida'").bind(id).first<Row>();
+    const rentals = await db.prepare("SELECT COUNT(*) AS n FROM rental WHERE client_id=? AND state='Activo'").bind(id).first<Row>();
+    notes = [
+      `Límite de crédito: ${Number(record.credit_cents) > 0 ? 'S/ ' + (Number(record.credit_cents) / 100).toFixed(2) : 'sin límite'}.`,
+      `Alquileres activos: ${Number(rentals?.n || 0)} · Garantías retenidas: S/ ${(Number(held?.n || 0) / 100).toFixed(2)} (no se descuentan del saldo).`,
+      'Incluye comprobantes internos vigentes y sus pagos; los documentos anulados y sus reembolsos se consultan por separado.',
     ];
   }
   return {
@@ -329,6 +372,7 @@ export async function documentSource(
       tax,
       total,
       notes,
+      summary: summaryRows,
     },
   };
 }

@@ -289,6 +289,26 @@ try {
   await assert.rejects(run('backend-a','Venta',{client:'12345678',warehouse:destination,items:[{product:'GAS',description:'Oxígeno',quantity:now.north+1,price:10,discount:0}],taxRate:0,condition:'Crédito'}),/almacén/);
   await assert.rejects(admin.query('DELETE FROM vega.inventory_count_line'),/inventory_history_immutable/);
   assert.equal((await snapshot('backend-b')).inventoryCounts.length,0);
+  // Clients: delivery addresses, contract terms and an account statement that matches the sales balances.
+  await run('backend-a','Dirección de cliente',{client:'12345678',label:'Planta Ate',address:'Av. Nicolás Ayllón 4500',contact:'Jefe de planta',phone:'999888777'});
+  await assert.rejects(run('backend-a','Dirección de cliente',{client:'12345678',label:'planta ate',address:'Otra'}),/ya tiene una dirección/);
+  st=await snapshot('backend-a');
+  assert.equal(st.clientAddresses.length,1);
+  await run('backend-a','Quitar dirección',{target:st.clientAddresses[0].id});
+  assert.equal((await snapshot('backend-a')).clientAddresses.length,0);
+  await run('backend-a','Empresa',{name:'Backend A',ruc:'20100070970',address:'Lima',warehouse:'Principal',series,tax:18,contractTerms:'El cliente responde por daños y pérdida del cilindro.'});
+  await run('backend-a','Empresa',{name:'Backend A',ruc:'20100070970',address:'Lima',warehouse:'Principal',series,tax:18});
+  assert.equal((await snapshot('backend-a')).ops.company.contract_terms,'El cliente responde por daños y pérdida del cilindro.');
+  const contract=await context('backend-a',(db,actor)=>documentSource(db,actor,'rental',rental));
+  assert.ok(contract.source.notes.some(n=>n.startsWith('Condiciones generales: El cliente responde')));
+  st=await snapshot('backend-a');
+  const owed=st.sales.filter(x=>x.clientId==='12345678'&&x.state!=='Anulado').reduce((n,x)=>n+x.total-st.ops.payments.filter(y=>y.sale===x.id).reduce((m,y)=>m+y.amount,0),0);
+  const statement=await context('backend-a',(db,actor)=>documentSource(db,actor,'client-statement','12345678'));
+  assert.equal(statement.source.title,'Estado de cuenta');
+  assert.equal(Math.round(statement.source.total*100),Math.round(owed*100));
+  assert.equal(statement.source.summary.at(-1)[0],'SALDO');
+  assert.ok((await PDFDocument.load(await buildPdf(statement.source))).getPageCount()>0);
+  await assert.rejects(context('backend-a',(db,actor)=>documentSource(db,{...actor,role:'Técnico'},'client-statement','12345678')),/financieros/);
   // Pool reuse must never retain the previous tenant context.
   const connection=await runtime.connect();
   try { assert.equal((await connection.query('SELECT count(*) AS n FROM vega.sale')).rows[0].n,'0'); }

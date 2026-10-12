@@ -589,3 +589,11 @@ option { color: var(--vf-ink); background: var(--vf-surface); }
 .count-short { color: var(--vf-danger-ink); font-weight: 600; }
 .count-over { color: var(--vf-warning-ink); font-weight: 600; }
 .kardex-pick { max-width: 420px; margin: 0 0 12px; }
+
+/* Clients: account panel, addresses and long text fields. */
+.wide-field { grid-column: 1 / -1; }
+.wide-field textarea { min-height: 110px; padding: 10px 12px; border: 1px solid var(--vf-border-strong); border-radius: var(--vf-radius-control); font: inherit; }
+.client-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 8px 0 18px; }
+.client-facts > div { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--vf-border); border-radius: var(--vf-radius-control); }
+.client-facts small { color: var(--vf-muted); }
+.client-address { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--vf-border); }

@@ -17,6 +17,8 @@ export type PdfSource = {
   tax: number;
   total: number;
   notes: string[];
+  /** Replaces the subtotal/tax/total block (e.g. charges, credits and balance of a statement). */
+  summary?: [string, number][];
 };
 export const clean = (s: unknown) =>
   (typeof s === 'string' || typeof s === 'number' ? String(s) : '')
@@ -133,6 +135,8 @@ export async function buildPdf(source: PdfSource) {
   if (source.kind !== 'cash') paragraph('Documento: ' + source.client.doc);
   if (source.client.address) paragraph('Dirección: ' + source.client.address);
   y -= 10;
+  // Cash reports and statements list amounts only (no quantity, unit price or discount).
+  const amountOnly = ['cash', 'client-statement'].includes(source.kind);
   const tableHeader = () => {
     ensure(32);
     page.drawRectangle({
@@ -143,7 +147,7 @@ export async function buildPdf(source: PdfSource) {
       color: rgb(0.93, 0.95, 0.98),
     });
     text('Descripción', 48, y - 2, 9, true);
-    if (source.kind !== 'cash') {
+    if (!amountOnly) {
       text('Cant.', 330, y - 2, 9, true);
       text('P. unit.', 383, y - 2, 9, true);
       text('Desc.', 440, y - 2, 9, true);
@@ -154,7 +158,7 @@ export async function buildPdf(source: PdfSource) {
   const amount = (n: number) => n.toFixed(2);
   tableHeader();
   for (const row of source.rows) {
-    const lines = wrap(row.description, source.kind === 'cash' ? 420 : 268, 9);
+    const lines = wrap(row.description, amountOnly ? 420 : 268, 9);
     const height = lines.length * 14 + 18;
     if (y - height < 95) {
       nextPage();
@@ -167,7 +171,7 @@ export async function buildPdf(source: PdfSource) {
       }
       text(lines[index], 48, y, 9);
       if (index === 0) {
-        if (source.kind !== 'cash') {
+        if (!amountOnly) {
           text(String(row.quantity), 330, y, 9);
           text(amount(row.price), 383, y, 9);
           text(amount(row.discount), 440, y, 9);
@@ -192,7 +196,8 @@ export async function buildPdf(source: PdfSource) {
     text('S/ ' + amount(value), 460, y, 11, strong);
     y -= 23;
   };
-  if (source.kind === 'cash') summary('Saldo esperado', source.total, true);
+  if (source.summary) source.summary.forEach(([label, value], i, all) => summary(label, value, i === all.length - 1));
+  else if (source.kind === 'cash') summary('Saldo esperado', source.total, true);
   else {
     summary('Subtotal', source.subtotal);
     summary('Impuesto', source.tax);

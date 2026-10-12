@@ -365,6 +365,7 @@ export default function Home() {
                   documents={state.documents}
                   reload={reload}
                   actions={state.actions}
+                  clientAddresses={state.clientAddresses}
                 />
               )}
               {page === 'Entregas' && <DeliveryEvidence state={state} reload={reload} notice={N} />}

@@ -60,13 +60,15 @@ export async function administrationCommand(ctx: CommandContext) {
         'No se puede cambiar la serie después de registrar ventas.',
       );
     add(
-      'UPDATE company_settings SET name=?,ruc=?,address=?,warehouse=?,series=?,tax=? WHERE id=?',
+      'UPDATE company_settings SET name=?,ruc=?,address=?,warehouse=?,series=?,tax=?,contract_terms=? WHERE id=?',
       s('name'),
       ruc,
       s('address', 500),
       s('warehouse'),
       series,
       n('tax', 0, 100),
+      // Older clients do not send the terms: keep the current text instead of clearing it.
+      p.contractTerms === undefined ? company.contract_terms : s('contractTerms', 4000, true),
       'main',
     );
   }

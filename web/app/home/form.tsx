@@ -1,6 +1,7 @@
 'use client';
 import { useRef } from 'react';
 import { ScanButton } from '../scan-button';
+import { AddressSuggestions, addressListId } from '../address-suggestions';
 import { limaDate } from '@/lib/dashboard';
 import { BillingEditor } from '../billing-editor';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -224,7 +225,8 @@ export function HomeForm(ctx: HomeContext) {
                     <option>mes</option>
                   </select>
                 </label>
-                {field('address', 'Dirección de entrega')}
+                {field('address', 'Dirección de entrega', 'text', { list: addressListId })}
+                <AddressSuggestions state={state} />
                 {field('conditions', 'Condiciones del alquiler')}
               </>
             ) : (

@@ -1,11 +1,30 @@
-import { AppError, cents, choice, today } from './core.ts';
+import { AppError, cents, choice, newId, today } from './core.ts';
 import type { CommandContext } from './command-context.ts';
 
-export const catalogActions: readonly string[] = ['Cliente', 'Botella', 'Producto', 'Movimiento'];
+export const catalogActions: readonly string[] = ['Cliente', 'Dirección de cliente', 'Quitar dirección', 'Botella', 'Producto', 'Movimiento'];
 
 export async function catalogCommand(ctx: CommandContext) {
-  const { action, add, p, company, s, n, m, dt, one, log, movement } = ctx;
-  if (action === 'Cliente') {
+  const { action, add, p, db, company, s, n, m, dt, one, log, movement } = ctx;
+  if (action === 'Dirección de cliente') {
+    const client = await one('SELECT id FROM client WHERE id=?', s('client', 100));
+    const label = s('label', 80);
+    if (await db.prepare('SELECT id FROM client_address WHERE client_id=? AND lower(label)=lower(?) AND active').bind(client.id, label).first())
+      throw new AppError('El cliente ya tiene una dirección con ese nombre.', 409);
+    add(
+      'INSERT INTO client_address (id,client_id,label,address,contact,phone) VALUES (?,?,?,?,?,?)',
+      newId('DIR'),
+      client.id,
+      label,
+      s('address', 500),
+      s('contact', 150, true),
+      s('phone', 30, true),
+    );
+  } else if (action === 'Quitar dirección') {
+    // Addresses are kept for history; removing one only hides it from new operations.
+    const address = await one('SELECT id,active FROM client_address WHERE id=?', s('target', 100));
+    if (!address.active) throw new AppError('La dirección ya fue quitada.');
+    add('UPDATE client_address SET active=false WHERE id=?', address.id);
+  } else if (action === 'Cliente') {
     const doc = s('doc', 11);
     if (!/^(\d{8}|\d{11})$/.test(doc))
       throw new AppError('DNI de 8 dígitos o RUC de 11 dígitos requerido.');

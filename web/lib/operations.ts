@@ -26,6 +26,7 @@ export type Client = {
 export type Rental = {
   id: string;
   client: string;
+  clientId?: string;
   bottle: string;
   end: string;
   state: string;
@@ -149,6 +150,7 @@ export type Operations = {
     currency: string;
     series: string;
     tax: number;
+    contract_terms?: string;
   };
 };
 export const operationSeed: Operations = {
