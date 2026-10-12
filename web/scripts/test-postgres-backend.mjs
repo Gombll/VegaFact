@@ -9,6 +9,8 @@ import { serviceOrderPdf } from '../server/service-documents.ts';
 import { buildBottleLabels } from '../server/technical-pdf.ts';
 import { buildPdf } from '../server/pdf.ts';
 import { PDFDocument } from 'pdf-lib';
+import { crc32, deflateSync } from 'node:zlib';
+import { createEvidence } from '../server/evidence.ts';
 
 const database=process.env.VEGA_PG_TEST_DATABASE;
 if (!/^vegafact_test_[a-f0-9]{32}$/.test(database||'')) throw new Error('Only an isolated test database is allowed.');
@@ -95,6 +97,22 @@ try {
   const settled=await snapshot('backend-a');
   assert.equal(settled.ops.guarantees[0].state,'Liquidada');
   assert.equal(settled.sales.find(s=>s.id===penaltySale).state,'Pagado');
+  // Delivery evidence: drawn signature on the first PDF page, attached image on its own page.
+  const files=new Map(), storage={put:async(k,v)=>{files.set(k,v);},get:async(k)=>files.has(k)?{arrayBuffer:async()=>files.get(k)}:null,delete:async(k)=>{files.delete(k);}};
+  const png=(w,h)=>{ const chunk=(type,data)=>{ const b=Buffer.alloc(12+data.length); b.writeUInt32BE(data.length,0); b.write(type,4,'latin1'); data.copy(b,8); b.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type,'latin1'),data])),8+data.length); return b; };
+    const ihdr=Buffer.alloc(13); ihdr.writeUInt32BE(w,0); ihdr.writeUInt32BE(h,4); ihdr[8]=8; ihdr[9]=0;
+    const raw=Buffer.alloc((w+1)*h,255); for(let y=0;y<h;y++){ raw[y*(w+1)]=0; raw[y*(w+1)+1+(y%w)]=0; }
+    return 'data:image/png;base64,'+Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',ihdr),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]).toString('base64'); };
+  const evidence=(input)=>context('backend-a',(db,actor)=>createEvidence(db,storage,actor,{id:randomUUID(),delivery,receiver:'Rosa Díaz',note:'Recibido',...input}));
+  const pages=async(id)=>(await PDFDocument.load([...files].find(([k])=>k.startsWith('evidence/'+id+'/')&&k.endsWith('.pdf'))[1])).getPageCount();
+  const drawnId=(await evidence({signature:png(120,40),signatureMethod:'Trazada en pantalla'})).id;
+  const attachedId=(await evidence({signature:png(120,40),signatureMethod:'Imagen adjunta'})).id;
+  const legacyId=(await evidence({signature:png(60,20)})).id;
+  await assert.rejects(evidence({signature:'data:image/jpeg;base64,'+Buffer.from([255,216,255,192,0,17,8,0,10,0,10,3,1,34,0,2,17,1,3,17,1,255,217,0]).toString('base64'),signatureMethod:'Trazada en pantalla'}),/PNG/);
+  assert.equal(await pages(drawnId),1);
+  assert.equal(await pages(attachedId),2);
+  const methods=Object.fromEntries((await snapshot('backend-a')).evidence.map(e=>[e.id,e.signatureMethod]));
+  assert.deepEqual([methods[drawnId],methods[attachedId],methods[legacyId]],['Trazada en pantalla','Imagen adjunta','Imagen adjunta']);
   // Technical work: checklist, hydrostatic measurements, separate due dates, repair and withdrawal.
   const pendingOrder=async(bottle)=>(await snapshot('backend-a')).ops.orders.find(o=>o.bottle===bottle&&o.state==='Pendiente').id;
   const checks=(count,failed=-1)=>Object.fromEntries(Array.from({length:count},(_,i)=>['check-'+i,i===failed?'No conforme':'Conforme']));

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { AppError, text } from './core.ts';
+import { AppError, choice, text } from './core.ts';
 import type { Actor, Database } from './core.ts';
 import type { Storage } from './documents.ts';
 type Attachment = { bytes: Uint8Array; type: string };
@@ -39,8 +39,11 @@ export async function createEvidence(db: Database, storage: Storage, actor: Acto
   if (!/^[a-zA-Z0-9-]{12,80}$/.test(id)) throw new AppError('Identificador inválido.');
   const delivery = text(p.delivery, 'Entrega', 100), receiver = text(p.receiver, 'Persona que recibió', 150), note = text(p.note ?? '', 'Observaciones', 1000, true);
   const photo = attachment(p.photo, 2 * 1024 * 1024), signature = attachment(p.signature, 1024 * 1024);
+  // Drawn signatures are exported by the signature pad as PNG; older clients send no method (attached image).
+  const signatureMethod = signature ? choice(p.signatureMethod ?? 'Imagen adjunta', ['Trazada en pantalla', 'Imagen adjunta'], 'Origen de la firma') : '';
+  if (signatureMethod === 'Trazada en pantalla' && signature?.type !== 'image/png') throw new AppError('La firma trazada debe enviarse como PNG.');
   const imageHash = (file: Attachment | null) => file ? { type: file.type, hash: createHash('sha256').update(file.bytes).digest('hex') } : null;
-  const hash = createHash('sha256').update(JSON.stringify({ delivery, receiver, note, actor: actor.id, photo: imageHash(photo), signature: imageHash(signature) })).digest('hex');
+  const hash = createHash('sha256').update(JSON.stringify({ delivery, receiver, note, actor: actor.id, photo: imageHash(photo), signature: imageHash(signature), signatureMethod })).digest('hex');
   const previous = await db.prepare('SELECT payload_hash,actor_id FROM delivery_evidence WHERE id=?').bind(id).first<{ payload_hash: string; actor_id: string }>();
   if (previous) { if (previous.payload_hash !== hash || previous.actor_id !== actor.id) throw new AppError('Este identificador pertenece a otra evidencia.', 409); return { id, url: '/api/evidence/' + id }; }
   const row = await db.prepare("SELECT d.id,d.date,d.confirmed_date,d.address,d.bottle_id,d.rental_id,c.name AS client FROM delivery d JOIN client c ON c.id=d.client_id WHERE d.id=? AND d.state IN ('Entregada','Cerrada')").bind(delivery).first<{ date: string; confirmed_date: string | null; address: string; bottle_id: string; rental_id: string; client: string }>();
@@ -58,9 +61,21 @@ export async function createEvidence(db: Database, storage: Storage, actor: Acto
     draw(current); y -= 8;
     function draw(value: string) { if (y < 65) { page = pdf.addPage(); y = 780; } page.drawText(value, { x: 50, y, font, size, color: rgb(0.12, 0.18, 0.27) }); y -= size + 6; }
   };
-  line(company.name, 20); line('Constancia interna de entrega', 16); line('Registro: ' + id); line('Entrega: ' + delivery); line('Cliente: ' + row.client); line('Dirección: ' + row.address); line('Botella: ' + row.bottle_id + ' · Alquiler: ' + row.rental_id); line('Fecha de entrega: ' + (row.confirmed_date || row.date)); line('Recibió: ' + receiver, 13); line('Registrado por: ' + actor.name); line('Fecha de registro (UTC): ' + created); line('Observaciones: ' + (note || 'Sin observaciones')); line('Documento interno. No es un comprobante SUNAT ni una firma digital certificada.', 9);
+  line(company.name, 20); line('Constancia interna de entrega', 16); line('Registro: ' + id); line('Entrega: ' + delivery); line('Cliente: ' + row.client); line('Dirección: ' + row.address); line('Botella: ' + row.bottle_id + ' · Alquiler: ' + row.rental_id); line('Fecha de entrega: ' + (row.confirmed_date || row.date)); line('Recibió: ' + receiver, 13);
+  const drawn = signatureMethod === 'Trazada en pantalla' ? signature : null;
+  if (drawn) {
+    try {
+      const image = await pdf.embedPng(drawn.bytes), size = image.scaleToFit(260, 110);
+      if (y - size.height - 40 < 65) { page = pdf.addPage(); y = 780; }
+      page.drawImage(image, { x: 50, y: y - size.height, width: size.width, height: size.height });
+      y -= size.height + 4;
+      page.drawLine({ start: { x: 50, y }, end: { x: 310, y }, thickness: 0.6, color: rgb(0.45, 0.5, 0.58) });
+      y -= 14;
+      line('Firma trazada en pantalla por ' + receiver + '. Imagen sin certificación digital.', 9);
+    } catch { throw new AppError('No se pudo leer la firma trazada. Bórrala y vuelve a firmar.'); }
+  } line('Registrado por: ' + actor.name); line('Fecha de registro (UTC): ' + created); line('Observaciones: ' + (note || 'Sin observaciones')); line('Documento interno. No es un comprobante SUNAT ni una firma digital certificada.', 9);
   try {
-    for (const [label, file] of [['Fotografía adjunta', photo], ['Firma adjunta', signature]] as const) {
+    for (const [label, file] of [['Fotografía adjunta', photo], ['Firma adjunta', drawn ? null : signature]] as const) {
       if (!file) continue;
       const image = file.type === 'image/png' ? await pdf.embedPng(file.bytes) : await pdf.embedJpg(file.bytes);
       const sheet = pdf.addPage(), dimensions = image.scaleToFit(495, 650);
@@ -75,7 +90,7 @@ export async function createEvidence(db: Database, storage: Storage, actor: Acto
     if (signature) await storage.put(root + '-signature', signature.bytes, { httpMetadata: { contentType: signature.type } });
     await db.batch([
       db.prepare('INSERT INTO command_log (id,actor_id,action,payload_hash,expected_revision,created_at) VALUES (?,?,?,?,?,?)').bind(id, actor.id, 'Evidencia de entrega', hash, company.revision, created),
-      db.prepare('INSERT INTO delivery_evidence (id,delivery_id,receiver,note,created_at,actor_id,payload_hash,pdf_key,photo_key,signature_key,photo_type,signature_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, delivery, receiver, note, created, actor.id, hash, keys[0], photo ? root + '-photo' : null, signature ? root + '-signature' : null, photo?.type || null, signature?.type || null),
+      db.prepare('INSERT INTO delivery_evidence (id,delivery_id,receiver,note,created_at,actor_id,payload_hash,pdf_key,photo_key,signature_key,photo_type,signature_type,signature_method) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, delivery, receiver, note, created, actor.id, hash, keys[0], photo ? root + '-photo' : null, signature ? root + '-signature' : null, photo?.type || null, signature?.type || null, signatureMethod),
       db.prepare("UPDATE company_settings SET revision=revision+1 WHERE id='main'"),
     ]);
   } catch (e) {

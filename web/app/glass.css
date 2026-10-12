@@ -562,3 +562,14 @@ option { color: var(--vf-ink); background: var(--vf-surface); }
 .form-scan, .bottle-picker__scan { grid-column: 1 / -1; display: flex; justify-content: flex-start; }
 .bottle-picker__scan { margin-bottom: 6px; }
 .bottle-detail > button { justify-self: start; margin-top: 4px; }
+
+/* Signature pad: paper-white in both themes, since the exported image is dark ink on white. */
+.signature-field { grid-column: 1 / -1; display: grid; gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.signature-field legend { margin-bottom: 8px; font-size: 13px; font-weight: 500; }
+.signature-field__switch { justify-self: start; padding: 0; height: auto; }
+.signature-pad { position: relative; display: grid; gap: 8px; }
+.signature-pad__canvas { display: block; width: 100%; border: 1px dashed var(--vf-border-strong); border-radius: var(--vf-radius-control); background: #ffffff; touch-action: none; cursor: crosshair; }
+.signature-pad[data-disabled] .signature-pad__canvas { cursor: not-allowed; opacity: .7; }
+.signature-pad__line { position: absolute; left: 24px; right: 24px; top: 150px; padding-top: 6px; border-top: 1px solid #94a3b8; color: #64748b; font-size: 11px; pointer-events: none; }
+.signature-pad__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.signature-pad__status { flex: 1 1 200px; color: var(--vf-muted); font-size: 12px; }

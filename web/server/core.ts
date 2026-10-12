@@ -261,7 +261,7 @@ export async function readState(db: Database, actor: Actor) {
     'SELECT id,name,doc,phone,license FROM driver ORDER BY name',
     'SELECT r.id,r.driver_id AS driver,r.date,r.vehicle,r.note,r.state,r.started_at AS started,r.closed_at AS closed FROM dispatch_route r ORDER BY r.date DESC,r.rowid DESC',
     'SELECT id,route_id AS route,delivery_id AS delivery,position FROM dispatch_stop ORDER BY route_id,position',
-    'SELECT e.id,e.delivery_id AS delivery,e.receiver,e.note,e.created_at AS created,e.photo_key IS NOT NULL AS photo,e.signature_key IS NOT NULL AS signature,u.name AS actor FROM delivery_evidence e JOIN app_user u ON u.id=e.actor_id ORDER BY e.created_at DESC',
+    'SELECT e.id,e.delivery_id AS delivery,e.receiver,e.note,e.created_at AS created,e.photo_key IS NOT NULL AS photo,e.signature_key IS NOT NULL AS signature,e.signature_method AS signatureMethod,u.name AS actor FROM delivery_evidence e JOIN app_user u ON u.id=e.actor_id ORDER BY e.created_at DESC',
   ];
   const r = await db.batch(queries.map((q) => db.prepare(q)));
   const company = r[0].results[0] as Record<string, unknown>;

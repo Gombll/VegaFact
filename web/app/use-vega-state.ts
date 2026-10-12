@@ -8,7 +8,7 @@ import type {
   Sale,
 } from '@/lib/operations';
 export type Snapshot = {
-  evidence: { id: string; delivery: string; receiver: string; note: string; created: string; actor: string; photo: number; signature: number }[];
+  evidence: { id: string; delivery: string; receiver: string; note: string; created: string; actor: string; photo: number; signature: number; signatureMethod: string }[];
   drivers: { id: string; name: string; doc: string; phone: string; license: string }[];
   routes: { id: string; driver: string; date: string; vehicle: string; note: string; state: string; started: string | null; closed: string | null }[];
   routeStops: { id: string; route: string; delivery: string; position: number }[];
