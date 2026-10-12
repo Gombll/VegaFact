@@ -27,6 +27,9 @@ export type Snapshot = {
   inventoryCounts: { id: string; warehouse: string; date: string; note: string; created: string; actor: string }[];
   inventoryCountLines: { id: string; count: string; product: string; expected: number; counted: number; difference: number }[];
   clientAddresses: { id: string; client: string; label: string; address: string; contact: string; phone: string }[];
+  fiscalSeries: { id: string; type: string; series: string; next: number; active: boolean }[];
+  fiscalDocuments: { id: string; sale: string; type: string; series: string; number: number; date: string; customerDoc: string; customer: string; total: number; status: string; message: string | null; updated: string }[];
+  apiFactReady: boolean;
   purchasePayments: { id: string; purchase: string; amount: number; date: string; method: string; reference: string }[];
   guaranteeTransactions: {
     id: string;
@@ -123,7 +126,7 @@ const empty: Snapshot = {
   evidence: [],
   drivers: [], routes: [], routeStops: [], vehicles: [], incidents: [],
   warehouses: [], warehouseStock: [], transfers: [],
-  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [], purchaseOrders: [], purchaseOrderLines: [], purchaseReturns: [], supplierRefunds: [], inventoryCounts: [], inventoryCountLines: [], clientAddresses: [],
+  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [], purchaseOrders: [], purchaseOrderLines: [], purchaseReturns: [], supplierRefunds: [], inventoryCounts: [], inventoryCountLines: [], clientAddresses: [], fiscalSeries: [], fiscalDocuments: [], apiFactReady: false,
   guaranteeTransactions: [],
   penaltyCharges: [],
   cashSessions: [],

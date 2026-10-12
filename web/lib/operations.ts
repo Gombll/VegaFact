@@ -52,6 +52,7 @@ export type Sale = {
 };
 export type Product = {
   gas?: string | null;
+  taxCategory?: string;
   id: string;
   name: string;
   unit: string;

@@ -1,0 +1,133 @@
+'use client';
+import { useId, useState } from 'react';
+import { FileBadge, Hash } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
+import { limaDate } from '@/lib/dashboard';
+import type { Snapshot, Command } from './use-vega-state';
+
+const money = (n: number | string) => new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(Number(n));
+const typeName = (t: string) => (t === '01' ? 'Factura' : 'Boleta');
+/** Plain-language state; a beta acceptance is not a production acceptance. */
+const statusLabel: Record<string, string> = {
+  CREATED: 'Registrado en ApiFact, sin enviar',
+  SENDING: 'Enviando a SUNAT',
+  UNKNOWN: 'Resultado incierto: consulta el estado',
+  BETA_ACCEPTED: 'Aceptado por SUNAT (beta)',
+  BETA_OBSERVED: 'Aceptado con observaciones (beta)',
+  BETA_REJECTED: 'Rechazado por SUNAT (beta)',
+  SUMMARY_RESERVED: 'En resumen diario',
+  SUMMARY_CREATED: 'En resumen diario',
+};
+const tone = (s: string) => (s === 'BETA_ACCEPTED' ? 'green' : s === 'BETA_REJECTED' ? 'red' : s === 'CREATED' ? 'blue' : 'amber');
+
+type Preview = {
+  type: string; series: string; number: number; customer: { documentNumber: string; name: string };
+  payment: { condition: string }; totals: Record<string, string>; expected: Record<string, string>;
+  matches: boolean; differences: { field: string; sale: string; apifact: string }[];
+};
+
+async function call(body: Record<string, unknown>) {
+  const response = await fetch('/api/fiscal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const result = (await response.json()) as Record<string, unknown> & { error?: string };
+  if (!response.ok) throw new Error(result.error || 'No se pudo completar la operación.');
+  return result;
+}
+
+export function FiscalPanel({ state, reload, notice }: { state: Snapshot; reload: () => Promise<void>; notice: (s: string) => void }) {
+  const [sale, setSale] = useState(''), [preview, setPreview] = useState<Preview | null>(null), [due, setDue] = useState(''), [busy, setBusy] = useState(''), [error, setError] = useState('');
+  const id = useId();
+  const can = ['Administrador', 'Contador'].includes(state.user.role);
+  const issued = new Set(state.fiscalDocuments.map((d) => d.sale));
+  const pending = state.sales.filter((s) => s.state !== 'Anulado' && !issued.has(s.id));
+  const run = async (key: string, body: Record<string, unknown>, done: (r: Record<string, unknown>) => string) => {
+    setBusy(key); setError('');
+    try { const result = await call(body); notice(done(result)); await reload(); return result; }
+    catch (e) { setError(e instanceof Error ? e.message : 'Error de conexión.'); return null; }
+    finally { setBusy(''); }
+  };
+  const credit = preview?.payment.condition === 'Credito';
+  const ask = async (target: string, dueDate = due) => {
+    setSale(target); setPreview(null); setError(''); setBusy('preview');
+    try { setPreview((await call({ action: 'preview', sale: target, dueDate: dueDate || undefined })) as unknown as Preview); }
+    catch (e) {
+      const message = e instanceof Error ? e.message : '';
+      // A credit sale needs the installment due date before ApiFact can compute it.
+      if (/Vencimiento/.test(message) && !dueDate) {
+        const d = new Date(limaDate() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 30);
+        const next = d.toISOString().slice(0, 10); setDue(next); setBusy(''); return ask(target, next);
+      }
+      setError(message || 'No se pudo calcular el comprobante.');
+    } finally { setBusy(''); }
+  };
+
+  return (
+    <section className="panel operation-panel"><header className="operation-panel-heading"><FileBadge aria-hidden="true" /><div><h2>Comprobantes electrónicos (SUNAT beta)</h2><p>Factura para clientes con RUC y boleta para clientes con DNI, emitidas por ApiFact en el entorno de pruebas de SUNAT. No tienen validez tributaria hasta habilitar producción.</p></div></header>
+      {error && <p role="alert" className="rental-charge-error">{error}</p>}
+      {!state.apiFactReady && <p className="info-note">El servidor no tiene configurada la conexión con ApiFact. Consulta docs/apifact-integracion.md.</p>}
+      {can && state.apiFactReady && <>
+        {!state.fiscalSeries.some((s) => s.active) && <p className="info-note">Configura las series fiscales (F001, B001…) en Configuración antes de emitir.</p>}
+        <div className="fiscal-issue">
+          <label htmlFor={id + '-sale'}>Venta sin comprobante electrónico
+            <select id={id + '-sale'} value={sale} onChange={(e) => { setPreview(null); setDue(''); setSale(e.target.value); }} disabled={!!busy}>
+              <option value="">Selecciona una venta</option>
+              {pending.map((s) => <option key={s.id} value={s.id}>{s.id} · {s.client} · {money(s.total)}</option>)}
+            </select>
+          </label>
+          <Button variant="outline" disabled={!sale || !!busy} onClick={() => { void ask(sale); }}>{busy === 'preview' ? 'Calculando…' : 'Previsualizar'}</Button>
+        </div>
+        {preview && <div className="fiscal-preview">
+          <p><strong>{typeName(preview.type)} {preview.series}-{preview.number}</strong> · {preview.customer.name} ({preview.customer.documentNumber}) · {credit ? 'Crédito' : 'Contado'}</p>
+          <Table><TableHeader><TableRow><TableHead /><TableHead>Venta</TableHead><TableHead>Cálculo fiscal</TableHead></TableRow></TableHeader><TableBody>{(['subtotal', 'tax', 'total'] as const).map((k) => <TableRow key={k} className={preview.expected[k] !== preview.totals[k] ? 'fiscal-diff' : ''}><TableCell>{k === 'subtotal' ? 'Subtotal' : k === 'tax' ? 'IGV' : 'Total'}</TableCell><TableCell>{money(preview.expected[k])}</TableCell><TableCell>{money(preview.totals[k])}</TableCell></TableRow>)}</TableBody></Table>
+          {credit && <label htmlFor={id + '-due'}>Vencimiento de la cuota<Input id={id + '-due'} type="date" min={limaDate()} value={due} onChange={(e) => setDue(e.target.value)} /></label>}
+          {preview.matches
+            ? <div className="form-actions"><Button disabled={!!busy || (credit && !due)} onClick={() => { void run('issue', { action: 'issue', sale, dueDate: due || undefined }, (r) => `Comprobante ${String(r.series)}-${String(r.number)} registrado en ApiFact.`).then((r) => { if (r) { setPreview(null); setSale(''); } }); }}>{busy === 'issue' ? 'Emitiendo…' : `Emitir ${typeName(preview.type).toLowerCase()}`}</Button></div>
+            : <p role="alert" className="rental-charge-error">El IGV se calcula por partida y no coincide con el de la venta. No se emite: anula la venta y regístrala de nuevo, o consulta a tu contador. No se usó ningún número.</p>}
+        </div>}
+      </>}
+      <Table><TableHeader><TableRow><TableHead>Comprobante</TableHead><TableHead>Venta / cliente</TableHead><TableHead>Total</TableHead><TableHead>Estado</TableHead><TableHead>Acciones</TableHead></TableRow></TableHeader><TableBody>
+        {state.fiscalDocuments.map((d) => <TableRow key={d.id}>
+          <TableCell><strong>{typeName(d.type)} {d.series}-{d.number}</strong><small>{d.date}</small></TableCell>
+          <TableCell>{d.sale}<small>{d.customer} · {d.customerDoc}</small></TableCell>
+          <TableCell>{money(d.total)}</TableCell>
+          <TableCell><span className={'status ' + tone(d.status)}><i />{statusLabel[d.status] || d.status}</span>{d.message && <small>{d.message}</small>}</TableCell>
+          <TableCell><div className="row-actions">
+            {can && d.type === '01' && d.status === 'CREATED' && <Button size="sm" disabled={!!busy} onClick={() => { void run(d.id, { action: 'submit', document: d.id }, (r) => `Envío: ${statusLabel[String(r.status)] || String(r.status)}.`); }}>{busy === d.id ? 'Enviando…' : 'Enviar a SUNAT'}</Button>}
+            {can && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => { void run(d.id + '-r', { action: 'refresh', document: d.id }, (r) => `Estado: ${statusLabel[String(r.status)] || String(r.status)}.`); }}>Consultar estado</Button>}
+            <a className="evidence-link" href={`/api/fiscal/${d.id}/files/xml`}>XML</a>
+            {d.status.startsWith('BETA_') && <a className="evidence-link" href={`/api/fiscal/${d.id}/files/cdr`}>CDR</a>}
+          </div></TableCell>
+        </TableRow>)}
+        {!state.fiscalDocuments.length && <TableRow><TableCell colSpan={5}>Todavía no hay comprobantes electrónicos.</TableCell></TableRow>}
+      </TableBody></Table>
+    </section>
+  );
+}
+
+/** Fiscal series per document type, with the next number to use (continuing any previous system). */
+export function FiscalSeries({ state, command, saving, notice }: { state: Snapshot; command: Command; saving: boolean; notice: (s: string) => void }) {
+  const [error, setError] = useState('');
+  const id = useId();
+  const run = async (data: Record<string, unknown>, form?: HTMLFormElement) => {
+    setError('');
+    try { await command('Serie fiscal', data); form?.reset(); notice('Serie fiscal guardada.'); }
+    catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar.'); }
+  };
+  const used = (s: Snapshot['fiscalSeries'][number]) => state.fiscalDocuments.some((d) => d.type === s.type && d.series === s.series);
+  return (
+    <section className="panel operation-panel"><header className="operation-panel-heading"><Hash aria-hidden="true" /><div><h2>Series de comprobantes electrónicos</h2><p>Facturas con serie F (F001) y boletas con serie B (B001). Si ya emitías con otro sistema, el siguiente número debe continuar el último usado; después de emitir ya no puede cambiar.</p></div></header>
+      {error && <p role="alert" className="rental-charge-error">{error}</p>}
+      <form className="record-form" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; void run(Object.fromEntries(new FormData(form)), form); }}>
+        <label htmlFor={id + '-type'}>Tipo<select id={id + '-type'} name="type" required disabled={saving}><option value="01">Factura</option><option value="03">Boleta</option></select></label>
+        <label htmlFor={id + '-series'}>Serie<Input id={id + '-series'} name="series" maxLength={4} pattern="[FBfb][A-Za-z0-9]{3}" placeholder="F001" required disabled={saving} /></label>
+        <label htmlFor={id + '-next'}>Siguiente número<Input id={id + '-next'} name="next" type="number" min={1} step={1} defaultValue={1} required disabled={saving} /></label>
+        <div className="form-actions"><Button type="submit" disabled={saving}>Agregar serie</Button></div>
+      </form>
+      <Table><TableHeader><TableRow><TableHead>Tipo</TableHead><TableHead>Serie</TableHead><TableHead>Siguiente número</TableHead><TableHead>Estado</TableHead><TableHead /></TableRow></TableHeader><TableBody>
+        {state.fiscalSeries.map((s) => <TableRow key={s.id}><TableCell>{typeName(s.type)}</TableCell><TableCell>{s.series}</TableCell><TableCell>{s.next}{used(s) ? <small> · con comprobantes</small> : null}</TableCell><TableCell>{s.active ? 'Activa' : 'Inactiva'}</TableCell><TableCell><Button size="sm" variant="outline" disabled={saving} onClick={() => { void run({ target: s.id, next: s.next, active: !s.active }); }}>{s.active ? 'Desactivar' : 'Activar'}</Button></TableCell></TableRow>)}
+        {!state.fiscalSeries.length && <TableRow><TableCell colSpan={5}>Sin series configuradas.</TableCell></TableRow>}
+      </TableBody></Table>
+    </section>
+  );
+}

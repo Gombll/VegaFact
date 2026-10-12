@@ -12,6 +12,9 @@ import { PDFDocument } from 'pdf-lib';
 import { crc32, deflateSync } from 'node:zlib';
 import { createEvidence } from '../server/evidence.ts';
 import { buildReport } from '../server/reports.ts';
+import { previewFiscal, issueFiscal, followFiscal, fiscalFile } from '../server/fiscal.ts';
+import { createServer } from 'node:http';
+import { createCipheriv, randomBytes } from 'node:crypto';
 
 const database=process.env.VEGA_PG_TEST_DATABASE;
 if (!/^vegafact_test_[a-f0-9]{32}$/.test(database||'')) throw new Error('Only an isolated test database is allowed.');
@@ -326,6 +329,113 @@ try {
   assert.equal(sellerReport.costs,false);
   assert.ok(sellerReport.products.every(r=>!('cost' in r)));
   await assert.rejects(context('backend-a',(db,actor)=>buildReport(db,{...actor,role:'Técnico'},{})),/reportes financieros/);
+  // Electronic documents through a simulated ApiFact that applies its rules: IGV per line, totals check,
+  // unique source per sale, idempotency and files.
+  // APIFACT_E2E_URL + APIFACT_E2E_ADMIN_KEY run these steps against a real ApiFact (SUNAT disabled) instead of the simulator.
+  const e2e=process.env.APIFACT_E2E_URL;
+  let apiKey='issuer-test-key-'+randomUUID();
+  // A fresh valid RUC per run, so the real ApiFact can be reused between runs.
+  const randomRuc=()=>{ const base='20'+String(Math.floor(Math.random()*1e8)).padStart(8,'0'); const sum=[5,4,3,2,7,6,5,4,3,2].reduce((n,w,i)=>n+w*Number(base[i]),0); return base+String((11-sum%11)%10); };
+  const remoteDocs=new Map(), keys=new Map(); let dropNext=false;
+  const r2=(n)=>Math.round(n*100+Number.EPSILON*100)/100;
+  const totalsOf=(body)=>{ let subtotal=0,tax=0; for(const l of body.lines){ const base=r2(r2(Number(l.quantity)*Number(l.unitValue))-Number(l.discount||0)); subtotal+=base; tax+=l.taxCategory==='10'?r2(base*0.18):0; } return {subtotal:subtotal.toFixed(2),tax:r2(tax).toFixed(2),total:r2(subtotal+tax).toFixed(2)}; };
+  const mock=createServer(async(req,res)=>{
+    const send=(status,body,type='application/json')=>{ res.writeHead(status,{'content-type':type}); res.end(type==='application/json'?JSON.stringify(body):body); };
+    if(req.headers['x-api-key']!==apiKey) return send(401,{message:'Unauthorized'});
+    let raw=''; for await(const chunk of req) raw+=chunk; const body=raw?JSON.parse(raw):null;
+    const url=new URL(req.url,'http://x'), bySource=url.pathname.match(/^\/v1\/integration\/documents\/(sale|rental-charge)\/(.+)$/), doc=url.pathname.match(/^\/v1\/documents\/([^/]+)(\/submit|\/files\/(xml|cdr))?$/);
+    if(req.method==='GET'&&bySource){ const found=[...remoteDocs.values()].find(d=>d.source.kind===bySource[1]&&d.source.reference===decodeURIComponent(bySource[2])); return found?send(200,found):send(404,{message:'Not found'}); }
+    // Like ApiFact: the generic preview returns totals; the integration preview rejects mismatching expected totals.
+    if(req.method==='POST'&&url.pathname==='/v1/documents/preview') return 'expectedTotals' in body?send(400,{message:'unexpected'}):send(200,{environment:'beta',reserved:false,sunatValidated:false,totals:totalsOf(body)});
+    if(req.method==='POST'&&url.pathname==='/v1/integration/documents/preview') return JSON.stringify(totalsOf(body))===JSON.stringify(body.expectedTotals)?send(200,{environment:'beta',reserved:false,sunatValidated:false,totals:totalsOf(body)}):send(422,{code:'TOTALS_MISMATCH',message:'Los importes no coinciden'});
+    if(req.method==='POST'&&url.pathname==='/v1/integration/documents'){
+      const key=req.headers['idempotency-key'];
+      if(keys.has(key)) return send(201,remoteDocs.get(keys.get(key)));
+      const totals=totalsOf(body);
+      if(JSON.stringify(totals)!==JSON.stringify(body.expectedTotals)) return send(422,{code:'TOTALS_MISMATCH',message:'Los totales esperados no coinciden'});
+      if([...remoteDocs.values()].some(d=>d.source.reference===body.source.reference)) return send(409,{code:'SOURCE_ALREADY_LINKED',message:'Origen ya vinculado'});
+      const created={id:randomUUID(),status:'CREATED',environment:'beta',...body,totals};
+      remoteDocs.set(created.id,created); keys.set(key,created.id);
+      if(dropNext){ dropNext=false; return req.socket.destroy(); }
+      return send(201,created);
+    }
+    if(doc){ const d=remoteDocs.get(doc[1]); if(!d) return send(404,{message:'Not found'});
+      if(doc[2]==='/submit'&&body?.confirmBeta!==true) return send(400,{statusCode:400,code:'VALIDATION_ERROR',errors:[{field:'confirmBeta',message:'Invalid input: expected true'}]});
+      if(doc[2]==='/submit'){ d.status='BETA_ACCEPTED'; d.response={code:'0',description:'La Factura ha sido aceptada'}; return send(200,d); }
+      if(doc[3]==='xml') return send(200,'<Invoice/>','application/xml');
+      if(doc[3]==='cdr') return d.status==='BETA_ACCEPTED'?send(200,'CDR','application/zip'):send(404,{message:'Sin CDR'});
+      return send(200,d); }
+    send(404,{message:'Not found'});
+  });
+  if(!e2e) await new Promise(r=>mock.listen(0,'127.0.0.1',r));
+  else { const res=await fetch(new URL('/v1/admin/issuers',e2e),{method:'POST',headers:{'X-Api-Key':process.env.APIFACT_E2E_ADMIN_KEY,'Content-Type':'application/json'},body:JSON.stringify({ruc:randomRuc(),legalName:'Empresa E2E SAC',address:'Av. Prueba 123',ubigeo:'150101',department:'Lima',province:'Lima',district:'Lima'})}); const issuer=await res.json(); assert.ok(res.ok,JSON.stringify(issuer)); apiKey=issuer.apiKey; }
+  const encryptionKey=randomBytes(32).toString('hex');
+  Object.assign(process.env,{APIFACT_BASE_URL:e2e||'http://127.0.0.1:'+mock.address().port+'/',APIFACT_ENCRYPTION_KEY:encryptionKey});
+  const nonce=randomBytes(12), cipher=createCipheriv('aes-256-gcm',Buffer.from(encryptionKey,'hex'),nonce), ciphertext=Buffer.concat([cipher.update(apiKey,'utf8'),cipher.final()]);
+  await admin.query('INSERT INTO vega.apifact_connection(company_id,issuer_id,encrypted_key) VALUES($1,$2,$3)',['backend-a',randomUUID(),`v1:${nonce.toString('hex')}:${cipher.getAuthTag().toString('hex')}:${ciphertext.toString('hex')}`]);
+  try {
+    const fiscal=(fn,input)=>context('backend-a',(db,actor)=>fn(db,actor,input));
+    await assert.rejects(fiscal(previewFiscal,{sale:'x'}),/inexistente/);
+    await run('backend-a','Cliente',{doc:'20100070970',name:'Industrias Lima SAC',address:'Av. Colonial 1200'});
+    const sell=async(items)=>{ const s=await run('backend-a','Venta',{client:'20100070970',items,taxRate:18,condition:'Contado',method:'Transferencia'}); return s.sales.filter(x=>x.clientId==='20100070970').map(x=>x.id).sort().at(-1); };
+    const invoiceSale=await sell([{product:'GAS',description:'Oxígeno',quantity:2,price:10,discount:0}]);
+    await assert.rejects(fiscal(previewFiscal,{sale:invoiceSale}),/serie de facturas/);
+    await run('backend-a','Serie fiscal',{type:'01',series:'f001',next:100});
+    await run('backend-a','Serie fiscal',{type:'03',series:'B001',next:1});
+    await assert.rejects(run('backend-a','Serie fiscal',{type:'03',series:'F002',next:1}),/empieza con B/);
+    const preview=await fiscal(previewFiscal,{sale:invoiceSale});
+    assert.deepEqual([preview.type,preview.series,preview.number,preview.matches],['01','F001',100,true]);
+    const issued=await fiscal(issueFiscal,{sale:invoiceSale});
+    assert.deepEqual([issued.series,issued.number,issued.status],['F001',100,'CREATED']);
+    st=await snapshot('backend-a');
+    assert.equal(st.sales.find(x=>x.id===invoiceSale).electronic,'Emitido');
+    assert.equal(st.fiscalSeries.find(x=>x.series==='F001').next,101);
+    await assert.rejects(fiscal(issueFiscal,{sale:invoiceSale}),/ya tiene un comprobante/);
+    await assert.rejects(run('backend-a','Anular venta',{sale:invoiceSale,reason:'x',stock:'sin-retorno'}),/anulación electrónica/);
+    await assert.rejects(run('backend-a','Serie fiscal',{target:st.fiscalSeries.find(x=>x.series==='F001').id,next:5}),/ya no puede cambiar/);
+    if(!e2e){
+    const sent=await context('backend-a',(db,actor)=>followFiscal(db,actor,{document:issued.id},'submit'));
+    assert.equal(sent.status,'BETA_ACCEPTED');
+    assert.equal((await context('backend-a',(db,actor)=>followFiscal(db,actor,{document:issued.id},'refresh'))).status,'BETA_ACCEPTED');
+    const xml=await context('backend-a',(db,actor)=>fiscalFile(db,actor,issued.id,'xml'));
+    assert.equal(new TextDecoder().decode(xml.bytes),'<Invoice/>');
+    assert.equal(xml.filename,'F001-100-xml.xml');
+    } else {
+      assert.equal((await context('backend-a',(db,actor)=>followFiscal(db,actor,{document:issued.id},'refresh'))).status,'CREATED');
+      // SUNAT_MODE=disabled: ApiFact refuses to send and the reason reaches the user.
+      await assert.rejects(context('backend-a',(db,actor)=>followFiscal(db,actor,{document:issued.id},'submit')),/Envíos deshabilitados/);
+      const unsignedXml=await context('backend-a',(db,actor)=>fiscalFile(db,actor,issued.id,'xml'));
+      assert.match(new TextDecoder().decode(unsignedXml.bytes),/<Invoice/);
+      assert.equal(unsignedXml.filename,'F001-100-xml-sin-firma.xml');
+      console.log('E2E: real ApiFact accepted invoice',issued.series+'-'+issued.number);
+    }
+    // Per-line IGV rounding differs from tax on the subtotal: issuing is blocked and no number is used.
+    const mismatchSale=await sell([{product:'GAS',description:'Oxígeno',quantity:1,price:0.25,discount:0},{product:'GAS',description:'Oxígeno',quantity:1,price:0.25,discount:0}]);
+    const mismatch=await fiscal(previewFiscal,{sale:mismatchSale});
+    assert.equal(mismatch.matches,false);
+    assert.deepEqual(mismatch.differences.map(d=>[d.field,d.sale,d.apifact]),[['tax','0.09','0.10'],['total','0.59','0.60']]);
+    await assert.rejects(fiscal(issueFiscal,{sale:mismatchSale}),/no coinciden/);
+    assert.equal((await snapshot('backend-a')).fiscalSeries.find(x=>x.series==='F001').next,101);
+    // The response is lost after ApiFact created the document: the retry adopts it instead of issuing twice.
+    if(!e2e){
+    const lostSale=await sell([{product:'GAS',description:'Oxígeno',quantity:1,price:10,discount:0}]);
+    dropNext=true;
+    await assert.rejects(fiscal(issueFiscal,{sale:lostSale}),/No se pudo conectar/);
+    assert.equal((await snapshot('backend-a')).fiscalDocuments.filter(d=>d.sale===lostSale).length,0);
+    const adopted=await fiscal(issueFiscal,{sale:lostSale});
+    assert.deepEqual([adopted.series,adopted.number],['F001',101]);
+    assert.equal([...remoteDocs.values()].filter(d=>d.source.reference===lostSale).length,1);
+    assert.equal((await snapshot('backend-a')).fiscalSeries.find(x=>x.series==='F001').next,102);
+    }
+    // A sale to a DNI customer becomes a receipt (boleta), reported through the daily summary.
+    const receiptSale=(await run('backend-a','Venta',{client:'12345678',items:[{product:'GAS',description:'Oxígeno',quantity:1,price:10,discount:0}],taxRate:18,condition:'Contado',method:'Transferencia'})).sales.filter(x=>x.clientId==='12345678').map(x=>x.id).sort().at(-1);
+    const receipt=await fiscal(issueFiscal,{sale:receiptSale});
+    assert.deepEqual([receipt.series,receipt.number],['B001',1]);
+    await assert.rejects(context('backend-a',(db,actor)=>followFiscal(db,actor,{document:receipt.id},'submit')),/resumen diario/);
+    await assert.rejects(context('backend-a',(db,actor)=>issueFiscal(db,{...actor,role:'Vendedor'},{sale:receiptSale})),/no permite emitir/);
+    await assert.rejects(admin.query("UPDATE vega.fiscal_document SET total_cents=1"),/fiscal_history_immutable|fiscal_document_totals/);
+    assert.equal((await snapshot('backend-b')).fiscalDocuments.length,0);
+  } finally { if(!e2e) await new Promise(r=>mock.close(r)); }
   // Pool reuse must never retain the previous tenant context.
   const connection=await runtime.connect();
   try { assert.equal((await connection.query('SELECT count(*) AS n FROM vega.sale')).rows[0].n,'0'); }

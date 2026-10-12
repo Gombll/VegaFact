@@ -83,8 +83,16 @@ export function RecordForm(ctx: ViewContext) {
               step="0.001"
               defaultValue={product?.minimum ?? 0}
             />
+            <label htmlFor="product-tax-category">
+              Tratamiento del IGV (comprobante electrónico)
+              <NativeSelect id="product-tax-category" name="taxCategory" defaultValue={product?.taxCategory ?? '10'}>
+                <NativeSelectOption value="10">Gravado (IGV 18 %)</NativeSelectOption>
+                <NativeSelectOption value="20">Exonerado</NativeSelectOption>
+                <NativeSelectOption value="30">Inafecto</NativeSelectOption>
+              </NativeSelect>
+            </label>
             <p className="info-note">
-              Las existencias se modifican mediante movimientos de inventario.
+              Las existencias se modifican mediante movimientos de inventario. Confirma el tratamiento del IGV con tu contador.
             </p>
           </>
         )}

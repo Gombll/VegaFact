@@ -2,10 +2,10 @@ import { AppError, choice, newId } from './core.ts';
 import type { CommandContext } from './command-context.ts';
 import { validRuc } from '../lib/company.ts';
 
-export const administrationActions: readonly string[] = ['Usuario', 'Estado usuario', 'Empresa'];
+export const administrationActions: readonly string[] = ['Usuario', 'Estado usuario', 'Empresa', 'Serie fiscal'];
 
 export async function administrationCommand(ctx: CommandContext) {
-  const { action, add, p, actor, company, s, n, one } = ctx;
+  const { action, add, p, db, actor, company, s, n, one } = ctx;
   if (action === 'Usuario') {
     const email = s('email', 254).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
@@ -49,6 +49,22 @@ export async function administrationCommand(ctx: CommandContext) {
       u.id,
     );
     // Sessions are checked against the user's state on every request (auth_service), so access ends immediately.
+  } else if (action === 'Serie fiscal') {
+    // The first number continues the last one used outside VegaFact; it is fixed once a document exists.
+    const next = n('next', 1, 99999999);
+    if (!Number.isInteger(next)) throw new AppError('El correlativo es un número entero.');
+    if (p.target) {
+      const current = await one('SELECT * FROM fiscal_series WHERE id=?', s('target', 100));
+      const used = await db.prepare('SELECT id FROM fiscal_document WHERE type=? AND series=? LIMIT 1').bind(current.type, current.series).first();
+      if (used && next !== Number(current.next_number)) throw new AppError('El correlativo ya no puede cambiar: la serie tiene comprobantes emitidos.');
+      add('UPDATE fiscal_series SET next_number=?,active=? WHERE id=?', next, p.active === false || p.active === 'false' ? false : true, current.id);
+    } else {
+      const type = choice(p.type, ['01', '03'], 'Tipo de comprobante'), series = s('series', 4).toUpperCase();
+      if (!new RegExp(`^${type === '01' ? 'F' : 'B'}[A-Z0-9]{3}$`).test(series))
+        throw new AppError(type === '01' ? 'La serie de facturas empieza con F y tiene 4 caracteres (ej. F001).' : 'La serie de boletas empieza con B y tiene 4 caracteres (ej. B001).');
+      if (await db.prepare('SELECT id FROM fiscal_series WHERE type=? AND series=?').bind(type, series).first()) throw new AppError('Esa serie ya está registrada.', 409);
+      add('INSERT INTO fiscal_series (id,type,series,next_number) VALUES (?,?,?,?)', newId('SER'), type, series, next);
+    }
   } else if (action === 'Empresa') {
     const ruc = s('ruc', 11);
     if (!validRuc(ruc))

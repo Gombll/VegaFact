@@ -23,6 +23,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '
 import { nav, Badge } from './home/shared';
 import { useHomeContext } from './home/use-home-context';
 import { ScanButton } from './scan-button';
+import { FiscalPanel, FiscalSeries } from './fiscal-panel';
 import { HomeForm } from './home/form';
 import { DashboardView } from './home/dashboard';
 import { BottlesView } from './home/bottles';
@@ -329,6 +330,8 @@ export default function Home() {
               {page === 'Reparto' && <Dispatch state={state} command={command} saving={saving} notice={N} openDeliveries={() => go('Entregas')} />}
               {page === 'Caja' && <CashRegister state={state} command={command} saving={saving} reload={reload} notice={N} />}
               {page === 'Cobros' && <GuaranteeSettlement state={state} command={command} saving={saving} reload={reload} notice={N} />}
+              {page === 'Ventas' && <FiscalPanel state={state} reload={reload} notice={N} />}
+              {page === 'Configuración' && can('Serie fiscal') && <FiscalSeries state={state} command={command} saving={saving} notice={N} />}
               {['Ventas', 'Cobros'].includes(page) && <Cancellations key={page + '-cancellations'} state={state} command={command} saving={saving} reload={reload} notice={N} />}
               {['Alquileres', 'Cobros'].includes(page) && (
                 <RentalCharges

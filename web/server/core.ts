@@ -183,6 +183,7 @@ const permissions: Record<string, string[]> = {
   Usuario: [],
   Empresa: [],
   'Estado usuario': [],
+  'Serie fiscal': [],
 };
 export function authorize(actor: Actor, action: string) {
   if (!(action in permissions)) throw new AppError('Operación no reconocida.');
@@ -221,7 +222,7 @@ export async function readState(db: Database, actor: Actor) {
     finance
       ? 'SELECT q.id,c.name AS client,c.id AS clientId,q.concept,q.total_cents/100.0 AS total,q.state,q.date,q.sale_id AS saleId FROM quote q JOIN client c ON c.id=q.client_id ORDER BY q.date DESC'
       : 'SELECT id FROM quote WHERE 0',
-    'SELECT id,name,unit,stock,minimum,price_cents/100.0 AS price,kind,gas FROM product ORDER BY name',
+    'SELECT id,name,unit,stock,minimum,price_cents/100.0 AS price,kind,gas,tax_category AS taxCategory FROM product ORDER BY name',
     'SELECT id,date,product_id AS item,type,quantity,balance,reference FROM movement ORDER BY date DESC,rowid DESC',
     finance
       ? 'SELECT p.id,p.date,p.sale_id AS sale,c.name AS client,p.amount_cents/100.0 AS amount,p.method,p.reference FROM payment p JOIN client c ON c.id=p.client_id ORDER BY p.date DESC'
@@ -282,6 +283,10 @@ export async function readState(db: Database, actor: Actor) {
     'SELECT c.id,c.warehouse_id AS warehouse,c.date,c.note,c.created_at AS created,u.name AS actor FROM inventory_count c JOIN app_user u ON u.id=c.actor_id ORDER BY c.rowid DESC',
     'SELECT id,count_id AS "count",product_id AS product,expected,counted,difference FROM inventory_count_line ORDER BY rowid',
     'SELECT id,client_id AS client,label,address,contact,phone FROM client_address WHERE active ORDER BY rowid',
+    finance ? 'SELECT id,type,series,next_number AS next,active FROM fiscal_series ORDER BY type,series' : 'SELECT id FROM fiscal_series WHERE false',
+    finance
+      ? "SELECT id,sale_id AS sale,type,series,number,issue_date AS date,customer_doc AS customerDoc,customer_name AS customer,total_cents/100.0 AS total,status,response->>'message' AS message,updated_at AS updated FROM fiscal_document ORDER BY rowid DESC"
+      : 'SELECT id FROM fiscal_document WHERE false',
   ];
   const r = await db.batch(queries.map((q) => db.prepare(q)));
   const company = r[0].results[0] as Record<string, unknown>;
@@ -345,5 +350,9 @@ export async function readState(db: Database, actor: Actor) {
     inventoryCounts: r[40].results,
     inventoryCountLines: r[41].results,
     clientAddresses: r[42].results,
+    fiscalSeries: r[43].results,
+    fiscalDocuments: r[44].results,
+    // Shown in the interface only: issuing requires an ApiFact issuer linked to this company.
+    apiFactReady: Boolean(process.env.APIFACT_BASE_URL && process.env.APIFACT_ENCRYPTION_KEY),
   };
 }

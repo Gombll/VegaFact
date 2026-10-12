@@ -92,6 +92,7 @@ export async function executeCommand(
       throw new AppError(
         'Abre una caja de hoy y registra el movimiento en efectivo con fecha de hoy.',
       );
+    if (message.includes('sale_has_fiscal_document')) throw new AppError('La venta tiene un comprobante electrónico: se corrige con una nota de crédito, no con una anulación interna.');
     if (message.includes('purchase_return_exceeds')) throw new AppError('La devolución supera lo recibido y no devuelto.');
     if (message.includes('supplier_refund_exceeds')) throw new AppError('El reembolso supera el saldo a favor de la empresa.');
     if (message.includes('dispatch_incident_invalid'))

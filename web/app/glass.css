@@ -610,3 +610,9 @@ option { color: var(--vf-ink); background: var(--vf-surface); }
   .vega-sidebar, .toolbar, .heading-actions, .report-range input, header.top, .page-footer, [data-slot='sidebar'] { display: none !important; }
   .reports { box-shadow: none; border: 0; }
 }
+
+/* Electronic documents. */
+.fiscal-issue { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 8px 0 12px; }
+.fiscal-issue label { flex: 1 1 320px; }
+.fiscal-preview { display: grid; gap: 10px; margin-bottom: 18px; padding: 14px; border: 1px solid var(--vf-border); border-radius: var(--vf-radius-control); }
+.fiscal-diff td { color: var(--vf-danger-ink); font-weight: 600; }

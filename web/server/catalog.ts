@@ -136,6 +136,8 @@ export async function catalogCommand(ctx: CommandContext) {
             'Gas permitido',
           )
         : null;
+    // SUNAT IGV treatment: 10 taxed, 20 exempt, 30 unaffected. Decided with the accountant per product.
+    const taxCategory = choice(p.taxCategory ?? '10', ['10', '20', '30'], 'Tratamiento del IGV');
     if (p.target) {
       const old = await one('SELECT * FROM product WHERE id=?', s('target'));
       if (old.id !== code || old.kind !== kind || old.unit !== unit)
@@ -147,16 +149,17 @@ export async function catalogCommand(ctx: CommandContext) {
           'El gas de un producto existente no puede cambiar; registra otro producto.',
         );
       add(
-        'UPDATE product SET name=?,minimum=?,price_cents=?,gas=? WHERE id=?',
+        'UPDATE product SET name=?,minimum=?,price_cents=?,gas=?,tax_category=? WHERE id=?',
         s('name'),
         n('minimum'),
         m('price'),
         gas,
+        p.taxCategory === undefined ? old.tax_category : taxCategory,
         old.id,
       );
     } else
       add(
-        'INSERT INTO product (id,name,unit,stock,minimum,price_cents,kind,gas) VALUES (?,?,?,0,?,?,?,?)',
+        'INSERT INTO product (id,name,unit,stock,minimum,price_cents,kind,gas,tax_category) VALUES (?,?,?,0,?,?,?,?,?)',
         code,
         s('name'),
         unit,
@@ -164,6 +167,7 @@ export async function catalogCommand(ctx: CommandContext) {
         m('price'),
         kind,
         gas,
+        taxCategory,
       );
   } else if (action === 'Movimiento') {
     const product = await one('SELECT * FROM product WHERE id=?', s('product'));

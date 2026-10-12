@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { AppError } from './core.ts';
 import { database, pool, tokenHash } from './db.ts';
+import type { Database } from './core.ts';
 
 type IssuerProfile = { ruc: string; legalName: string; tradeName: string; address: string; ubigeo: string; department: string; province: string; district: string; establishmentCode: string };
 type ProfileResult = { profile: IssuerProfile; issuerId: string | null };
@@ -90,10 +91,10 @@ export async function provisionIssuer(headers: Headers, company: unknown, action
   return { issuerId: remote.id, productionEnabled: false };
 }
 
-export async function lookupRuc(ruc: string) {
-  if (!/^\d{11}$/.test(ruc)) throw new AppError('Ingresa un RUC de 11 dígitos.', 400);
-  const linked = await database().prepare('SELECT issuer_id, encrypted_key FROM vega.apifact_lookup_access()').first<{ issuer_id?: unknown; encrypted_key?: unknown }>();
-  if (!linked || typeof linked.encrypted_key !== 'string')
+/** URL and decrypted API key of the active company's ApiFact issuer, for server-side calls only. */
+export async function issuerConnection(db: Database = database()) {
+  const linked = await db.prepare('SELECT issuer_id, encrypted_key FROM vega.apifact_lookup_access()').first<{ issuer_id?: unknown; encrypted_key?: unknown }>();
+  if (!linked || typeof linked.encrypted_key !== 'string' || typeof linked.issuer_id !== 'string')
     throw new AppError('Esta empresa todavía no tiene un emisor ApiFact vinculado.', 503);
   const raw = process.env.APIFACT_BASE_URL;
   const encryptionKey = process.env.APIFACT_ENCRYPTION_KEY;
@@ -108,28 +109,54 @@ export async function lookupRuc(ruc: string) {
   if (parts.length !== 4 || parts[0] !== 'v1' || !/^[a-f0-9]{24}$/i.test(parts[1]) ||
       !/^[a-f0-9]{32}$/i.test(parts[2]) || !/^(?:[a-f0-9]{2})+$/i.test(parts[3]))
     throw new AppError('No se pudo abrir la credencial ApiFact de esta empresa.', 503);
-  let apiKey: string;
   try {
     const decipher = createDecipheriv('aes-256-gcm', Buffer.from(encryptionKey, 'hex'), Buffer.from(parts[1], 'hex'));
     decipher.setAuthTag(Buffer.from(parts[2], 'hex'));
-    apiKey = Buffer.concat([decipher.update(Buffer.from(parts[3], 'hex')), decipher.final()]).toString('utf8');
+    const apiKey = Buffer.concat([decipher.update(Buffer.from(parts[3], 'hex')), decipher.final()]).toString('utf8');
+    return { base, apiKey, issuerId: linked.issuer_id };
   } catch { throw new AppError('No se pudo abrir la credencial ApiFact de esta empresa.', 503); }
+}
+
+/**
+ * Calls ApiFact as the active company's issuer. Network failures throw; HTTP errors are returned
+ * so callers can interpret validation, conflict and idempotency responses.
+ */
+export async function issuerRequest(path: string, options: { method?: 'GET' | 'POST'; body?: unknown; idempotencyKey?: string; timeout?: number; db?: Database } = {}) {
+  const { base, apiKey } = await issuerConnection(options.db);
   let response: Response;
   try {
-    response = await fetch(new URL(`/v1/lookup/ruc/${ruc}`, base), {
-      headers: { 'X-Api-Key': apiKey }, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(8000),
+    response = await fetch(new URL(path, base), {
+      method: options.method ?? 'GET',
+      headers: {
+        'X-Api-Key': apiKey,
+        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+      },
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(options.timeout ?? 15000),
     });
-  } catch { throw new AppError('No se pudo conectar con ApiFact. Puedes completar los datos manualmente.', 502); }
-  if (!response.ok) {
-    if (response.status === 404) throw new AppError('El RUC no figura en el padrón cargado en ApiFact.', 404);
-    if (response.status === 429) throw new AppError('ApiFact limitó las consultas. Intenta nuevamente en un momento.', 429);
-    if (response.status === 503) throw new AppError('El padrón RUC no está disponible en ApiFact. Puedes completar los datos manualmente.', 503);
+  } catch { throw new AppError('No se pudo conectar con ApiFact. El comprobante no cambió; vuelve a intentar.', 502); }
+  const type = response.headers.get('content-type') || '';
+  if (!type.includes('json')) return { status: response.status, ok: response.ok, body: null as Record<string, unknown> | null, bytes: new Uint8Array(await response.arrayBuffer()), type };
+  let body: Record<string, unknown> | null = null;
+  try { body = await response.json() as Record<string, unknown>; } catch { body = null; }
+  return { status: response.status, ok: response.ok, body, bytes: null, type };
+}
+
+export async function lookupRuc(ruc: string) {
+  if (!/^\d{11}$/.test(ruc)) throw new AppError('Ingresa un RUC de 11 dígitos.', 400);
+  const result = await issuerRequest(`/v1/lookup/ruc/${ruc}`, { timeout: 8000 }).catch((error: unknown) => {
+    if (error instanceof AppError && error.status === 502) throw new AppError('No se pudo conectar con ApiFact. Puedes completar los datos manualmente.', 502);
+    throw error;
+  });
+  if (!result.ok) {
+    if (result.status === 404) throw new AppError('El RUC no figura en el padrón cargado en ApiFact.', 404);
+    if (result.status === 429) throw new AppError('ApiFact limitó las consultas. Intenta nuevamente en un momento.', 429);
+    if (result.status === 503) throw new AppError('El padrón RUC no está disponible en ApiFact. Puedes completar los datos manualmente.', 503);
     throw new AppError('ApiFact no pudo consultar el RUC. Puedes completar los datos manualmente.', 502);
   }
-  let data: Record<string, unknown>;
-  try { data = await response.json() as Record<string, unknown>; }
-  catch { throw new AppError('ApiFact respondió con datos inválidos.', 502); }
-  if (data.ruc !== ruc || typeof data.stale !== 'boolean' ||
+  const data = result.body;
+  if (!data || data.ruc !== ruc || typeof data.stale !== 'boolean' ||
       (data.name !== null && typeof data.name !== 'string') || (data.address !== null && typeof data.address !== 'string'))
     throw new AppError('ApiFact respondió con datos inválidos.', 502);
   return { ruc, name: data.name, address: data.address, stale: data.stale, period: typeof data.period === 'string' ? data.period : null };
