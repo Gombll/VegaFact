@@ -1,6 +1,6 @@
 import { AppError, authenticate } from '@/server/core';
 import { database, withRequest } from '@/server/db';
-import { fiscalStatus, followFiscal, issueFiscal, previewFiscal, setFiscalCredentials } from '@/server/fiscal';
+import { createSummary, fiscalStatus, followFiscal, followSummary, issueFiscal, previewFiscal, setFiscalCredentials } from '@/server/fiscal';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +22,9 @@ async function handlePOST(request: Request) {
       input.action === 'preview' ? await previewFiscal(db, actor, input)
       : input.action === 'issue' ? await issueFiscal(db, actor, input)
       : input.action === 'submit' || input.action === 'refresh' ? await followFiscal(db, actor, input, input.action)
+      : input.action === 'summary' ? await createSummary(db, actor, input)
+      : input.action === 'summary-submit' ? await followSummary(db, actor, input, 'submit')
+      : input.action === 'summary-refresh' ? await followSummary(db, actor, input, 'refresh')
       : input.action === 'status' ? await fiscalStatus(db, actor)
       : input.action === 'credentials' ? await setFiscalCredentials(db, actor, input)
       : null;

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { AppError, date, newId, text, today } from './core.ts';
 import type { Actor, Database } from './core.ts';
 import { issuerRequest } from './apifact.ts';
@@ -241,4 +242,47 @@ export async function setFiscalCredentials(db: Database, actor: Actor, input: Re
   const result = await issuerRequest('/v1/issuer/credentials', { db, method: 'PUT', body });
   if (!result.ok || !result.body) throw new AppError(errorMessage(result.body, `ApiFact no aceptó el certificado (${result.status}).`), result.status === 400 ? 422 : 502);
   return { configured: true, expiresAt: typeof result.body.expiresAt === 'string' ? result.body.expiresAt.slice(0, 10) : null };
+}
+
+/** Receipts of one issue date, not yet sent, grouped into a daily summary in ApiFact. */
+export async function createSummary(db: Database, actor: Actor, input: Record<string, unknown>) {
+  if (!fiscalRoles.includes(actor.role)) throw new AppError('Tu rol no permite gestionar comprobantes electrónicos.', 403);
+  const day = date(input.date, 'Fecha');
+  if (day > today()) throw new AppError('La fecha del resumen no puede ser futura.');
+  const docs = (await db.prepare(`SELECT id,apifact_id FROM fiscal_document d WHERE type='03' AND issue_date=? AND status='CREATED' AND apifact_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM fiscal_summary s WHERE d.id = ANY(s.documents)) ORDER BY id LIMIT 500`).bind(day).all<Row>()).results;
+  if (!docs.length) throw new AppError('No hay boletas pendientes de resumen en esa fecha.');
+  // The same receipts always give the same key, so a retry after a lost response returns the same summary.
+  const key = `vf-rc-${day}-${createHash('sha256').update(docs.map((d) => d.id).join(',')).digest('hex').slice(0, 32)}`;
+  const result = await issuerRequest('/v1/summaries', { db, method: 'POST', body: { referenceDate: day, documentIds: docs.map((d) => d.apifact_id) }, idempotencyKey: key });
+  if (!result.ok || !result.body?.id) throw new AppError(errorMessage(result.body, `ApiFact no pudo crear el resumen (${result.status}).`), result.status >= 400 && result.status < 500 ? 422 : 502);
+  const remote = result.body, id = newId('RC'), now = new Date().toISOString();
+  await db.batch([
+    db.prepare('INSERT INTO fiscal_summary (id,apifact_id,code,reference_date,documents,status,ticket,response,created_at,updated_at,actor_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(
+      id, remote.id, typeof remote.code === 'string' ? remote.code : '', day, docs.map((d) => d.id), typeof remote.status === 'string' ? remote.status : 'CREATED', remote.ticket ?? null, JSON.stringify(remote), now, now, actor.id,
+    ),
+    db.prepare("UPDATE fiscal_document SET status='SUMMARY_RESERVED',updated_at=? WHERE id = ANY(?)").bind(now, docs.map((d) => d.id)),
+    db.prepare("UPDATE company_settings SET revision=revision+1 WHERE id='main'"),
+  ]);
+  return { id, code: remote.code, documents: docs.length, status: remote.status };
+}
+
+/** Sends a summary to SUNAT (beta) or checks its ticket; a final result is copied to its receipts. */
+export async function followSummary(db: Database, actor: Actor, input: Record<string, unknown>, action: 'submit' | 'refresh') {
+  if (!fiscalRoles.includes(actor.role)) throw new AppError('Tu rol no permite gestionar comprobantes electrónicos.', 403);
+  const summary = await db.prepare('SELECT * FROM fiscal_summary WHERE id=?').bind(text(input.summary, 'Resumen', 100)).first<Row>();
+  if (!summary) throw new AppError('Resumen inexistente.', 404);
+  const path = `/v1/summaries/${summary.apifact_id}`;
+  // Without a ticket there is nothing to ask SUNAT; read ApiFact's state instead.
+  const result = action === 'submit' ? await issuerRequest(`${path}/submit`, { db, method: 'POST', body: { confirmBeta: true }, timeout: 60000 })
+    : summary.ticket ? await issuerRequest(`${path}/refresh`, { db, method: 'POST', body: { confirmBeta: true }, timeout: 60000 })
+    : await issuerRequest(path, { db });
+  if (!result.ok || !result.body) throw new AppError(errorMessage(result.body, `ApiFact no pudo ${action === 'submit' ? 'enviar' : 'consultar'} el resumen (${result.status}).`), result.status >= 400 && result.status < 500 ? 422 : 502);
+  const status = String(result.body.status ?? summary.status), now = new Date().toISOString();
+  await db.batch([
+    db.prepare('UPDATE fiscal_summary SET status=?,ticket=?,response=?,updated_at=? WHERE id=?').bind(status, result.body.ticket ?? summary.ticket ?? null, JSON.stringify(result.body), now, summary.id),
+    ...(status.startsWith('BETA_') ? [db.prepare('UPDATE fiscal_document SET status=?,updated_at=? WHERE id = ANY(?)').bind(status, now, summary.documents)] : []),
+    db.prepare("UPDATE company_settings SET revision=revision+1 WHERE id='main'"),
+  ]);
+  return { id: summary.id, status };
 }

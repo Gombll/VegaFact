@@ -287,6 +287,9 @@ export async function readState(db: Database, actor: Actor) {
     finance
       ? "SELECT id,sale_id AS sale,type,series,number,issue_date AS date,customer_doc AS customerDoc,customer_name AS customer,total_cents/100.0 AS total,status,response->>'message' AS message,updated_at AS updated FROM fiscal_document ORDER BY rowid DESC"
       : 'SELECT id FROM fiscal_document WHERE false',
+    finance
+      ? "SELECT id,code,reference_date AS date,cardinality(documents) AS documents,status,ticket,COALESCE(response->'response'->>'description',response->>'message') AS message FROM fiscal_summary ORDER BY rowid DESC"
+      : 'SELECT id FROM fiscal_summary WHERE false',
   ];
   const r = await db.batch(queries.map((q) => db.prepare(q)));
   const company = r[0].results[0] as Record<string, unknown>;
@@ -352,6 +355,7 @@ export async function readState(db: Database, actor: Actor) {
     clientAddresses: r[42].results,
     fiscalSeries: r[43].results,
     fiscalDocuments: r[44].results,
+    fiscalSummaries: r[45].results,
     // Shown in the interface only: issuing requires an ApiFact issuer linked to this company.
     apiFactReady: Boolean(process.env.APIFACT_BASE_URL && process.env.APIFACT_ENCRYPTION_KEY),
   };

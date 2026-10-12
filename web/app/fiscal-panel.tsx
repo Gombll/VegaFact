@@ -20,6 +20,12 @@ const statusLabel: Record<string, string> = {
   SUMMARY_RESERVED: 'En resumen diario',
   SUMMARY_CREATED: 'En resumen diario',
 };
+const summaryLabel: Record<string, string> = {
+  CREATED: 'Creado, sin enviar',
+  PENDING: 'Enviado; SUNAT procesa el ticket',
+  CHECKING: 'Consultando ticket',
+  UNKNOWN: 'Resultado incierto: consulta el estado',
+};
 const tone = (s: string) => (s === 'BETA_ACCEPTED' ? 'green' : s === 'BETA_REJECTED' ? 'red' : s === 'CREATED' ? 'blue' : 'amber');
 
 type Preview = {
@@ -41,6 +47,9 @@ export function FiscalPanel({ state, reload, notice }: { state: Snapshot; reload
   const can = ['Administrador', 'Contador'].includes(state.user.role);
   const issued = new Set(state.fiscalDocuments.map((d) => d.sale));
   const pending = state.sales.filter((s) => s.state !== 'Anulado' && !issued.has(s.id));
+  // Receipts not yet in a summary, by issue date.
+  const pendingDays = [...state.fiscalDocuments.filter((d) => d.type === '03' && d.status === 'CREATED')
+    .reduce((m, d) => m.set(d.date, (m.get(d.date) ?? 0) + 1), new Map<string, number>())].sort(([a], [b]) => a.localeCompare(b));
   const run = async (key: string, body: Record<string, unknown>, done: (r: Record<string, unknown>) => string) => {
     setBusy(key); setError('');
     try { const result = await call(body); notice(done(result)); await reload(); return result; }
@@ -101,6 +110,25 @@ export function FiscalPanel({ state, reload, notice }: { state: Snapshot; reload
         </TableRow>)}
         {!state.fiscalDocuments.length && <TableRow><TableCell colSpan={5}>Todavía no hay comprobantes electrónicos.</TableCell></TableRow>}
       </TableBody></Table>
+      {(can && (pendingDays.length > 0 || state.fiscalSummaries.length > 0)) && <div className="fiscal-summaries">
+        <h3>Resúmenes diarios de boletas</h3>
+        <p className="info-note">Las boletas se informan a SUNAT agrupadas por fecha de emisión, como máximo 7 días después.</p>
+        {pendingDays.map(([day, count]) => <div key={day} className="fiscal-summary-pending">
+          <span><strong>{day}</strong> · {count} {count === 1 ? 'boleta pendiente' : 'boletas pendientes'}</span>
+          <Button size="sm" variant="outline" disabled={!!busy} onClick={() => { void run('rc-' + day, { action: 'summary', date: day }, (r) => `Resumen ${String(r.code)} creado.`); }}>{busy === 'rc-' + day ? 'Creando…' : 'Crear resumen'}</Button>
+        </div>)}
+        {state.fiscalSummaries.length > 0 && <Table><TableHeader><TableRow><TableHead>Resumen</TableHead><TableHead>Boletas</TableHead><TableHead>Estado</TableHead><TableHead>Acciones</TableHead></TableRow></TableHeader><TableBody>
+          {state.fiscalSummaries.map((s) => <TableRow key={s.id}>
+            <TableCell><strong>{s.code}</strong><small>Del {s.date}</small></TableCell>
+            <TableCell>{s.documents}</TableCell>
+            <TableCell><span className={'status ' + tone(s.status)}><i />{summaryLabel[s.status] || statusLabel[s.status] || s.status}</span>{s.message && <small>{s.message}</small>}</TableCell>
+            <TableCell><div className="row-actions">
+              {s.status === 'CREATED' && <Button size="sm" disabled={!!busy} onClick={() => { void run(s.id, { action: 'summary-submit', summary: s.id }, (r) => `Resumen: ${summaryLabel[String(r.status)] || String(r.status)}.`); }}>{busy === s.id ? 'Enviando…' : 'Enviar a SUNAT'}</Button>}
+              <Button size="sm" variant="outline" disabled={!!busy} onClick={() => { void run(s.id + '-r', { action: 'summary-refresh', summary: s.id }, (r) => `Resumen: ${summaryLabel[String(r.status)] || String(r.status)}.`); }}>Consultar estado</Button>
+            </div></TableCell>
+          </TableRow>)}
+        </TableBody></Table>}
+      </div>}
     </section>
   );
 }

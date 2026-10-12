@@ -12,7 +12,7 @@ import { PDFDocument } from 'pdf-lib';
 import { crc32, deflateSync } from 'node:zlib';
 import { createEvidence } from '../server/evidence.ts';
 import { buildReport } from '../server/reports.ts';
-import { previewFiscal, issueFiscal, followFiscal, fiscalFile, fiscalStatus, setFiscalCredentials } from '../server/fiscal.ts';
+import { previewFiscal, issueFiscal, followFiscal, fiscalFile, fiscalStatus, setFiscalCredentials, createSummary, followSummary } from '../server/fiscal.ts';
 import { createServer } from 'node:http';
 import { createCipheriv, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -343,7 +343,7 @@ try {
   const remoteDocs=new Map(), keys=new Map(); let dropNext=false;
   const r2=(n)=>Math.round(n*100+Number.EPSILON*100)/100;
   const totalsOf=(body)=>{ let subtotal=0,tax=0; for(const l of body.lines){ const base=r2(r2(Number(l.quantity)*Number(l.unitValue))-Number(l.discount||0)); subtotal+=base; tax+=l.taxCategory==='10'?r2(base*0.18):0; } return {subtotal:subtotal.toFixed(2),tax:r2(tax).toFixed(2),total:r2(subtotal+tax).toFixed(2)}; };
-  let certified=false;
+  let certified=false; const summaries=new Map(), summaryKeys=new Map();
   const mock=createServer(async(req,res)=>{
     const send=(status,body,type='application/json')=>{ res.writeHead(status,{'content-type':type}); res.end(type==='application/json'?JSON.stringify(body):body); };
     if(req.headers['x-api-key']!==apiKey) return send(401,{message:'Unauthorized'});
@@ -366,6 +366,15 @@ try {
     }
     if(req.method==='GET'&&url.pathname==='/v1/issuer/capabilities') return send(200,{mode:'beta',productionEnabled:false,credentialsConfigured:certified,canAttemptBetaSubmission:certified,unsupported:['production']});
     if(req.method==='PUT'&&url.pathname==='/v1/issuer/credentials'){ if(body.solUser!=='MODDATOS'||!body.certificatePem.includes('BEGIN CERTIFICATE')) return send(400,{message:'Certificado o clave privada inválidos'}); certified=true; return send(200,{configured:true,environment:'beta',expiresAt:'2027-01-01T00:00:00.000Z'}); }
+    const sum=url.pathname.match(/^\/v1\/summaries(?:\/([^/]+)(\/submit|\/refresh)?)?$/);
+    if(sum&&req.method==='POST'&&!sum[1]){ const key=req.headers['idempotency-key']; if(summaryKeys.has(key)) return send(201,{...summaries.get(summaryKeys.get(key)),replayed:true});
+      const members=body.documentIds.map(id=>remoteDocs.get(id)); if(members.some(d=>!d||d.type!=='03'||d.issueDate!==body.referenceDate)) return send(422,{message:'El resumen requiere boletas en PEN emitidas en la fecha de referencia'});
+      const s={id:randomUUID(),code:'RC-'+body.referenceDate.replaceAll('-','')+'-'+(summaries.size+1),referenceDate:body.referenceDate,status:'CREATED',ticket:null,documentIds:body.documentIds}; summaries.set(s.id,s); summaryKeys.set(key,s.id); return send(201,{...s,replayed:false}); }
+    if(sum&&sum[1]){ const s=summaries.get(sum[1]); if(!s) return send(404,{message:'Resumen no encontrado'});
+      if(sum[2]&&body?.confirmBeta!==true) return send(400,{code:'VALIDATION_ERROR',errors:[{field:'confirmBeta',message:'Invalid input: expected true'}]});
+      if(sum[2]==='/submit'){ s.status='PENDING'; s.ticket='T-'+s.code; }
+      if(sum[2]==='/refresh'){ s.status='BETA_ACCEPTED'; s.response={code:'0',description:'El Resumen diario ha sido aceptado'}; for(const id of s.documentIds) remoteDocs.get(id).status='BETA_ACCEPTED'; }
+      return send(200,s); }
     if(doc){ const d=remoteDocs.get(doc[1]); if(!d) return send(404,{message:'Not found'});
       if(doc[2]==='/submit'&&body?.confirmBeta!==true) return send(400,{statusCode:400,code:'VALIDATION_ERROR',errors:[{field:'confirmBeta',message:'Invalid input: expected true'}]});
       if(doc[2]==='/submit'){ d.status='BETA_ACCEPTED'; d.response={code:'0',description:'La Factura ha sido aceptada'}; return send(200,d); }
@@ -453,6 +462,23 @@ try {
     assert.deepEqual([receipt.series,receipt.number],['B001',1]);
     await assert.rejects(context('backend-a',(db,actor)=>followFiscal(db,actor,{document:receipt.id},'submit')),/resumen diario/);
     await assert.rejects(context('backend-a',(db,actor)=>issueFiscal(db,{...actor,role:'Vendedor'},{sale:receiptSale})),/no permite emitir/);
+    // Daily summary: groups the day's receipts once, survives a retry and copies the final result to them.
+    const day=(await admin.query("SELECT issue_date FROM vega.fiscal_document WHERE company_id='backend-a' AND id=$1",[receipt.id])).rows[0].issue_date;
+    await assert.rejects(fiscal(createSummary,{date:'2099-01-01'}),/futura/);
+    const summary=await fiscal(createSummary,{date:day});
+    assert.deepEqual([summary.documents,summary.status],[1,'CREATED']);
+    await assert.rejects(fiscal(createSummary,{date:day}),/No hay boletas pendientes/);
+    st=await snapshot('backend-a');
+    assert.equal(st.fiscalDocuments.find(x=>x.id===receipt.id).status,'SUMMARY_RESERVED');
+    assert.deepEqual([st.fiscalSummaries[0].code.startsWith('RC-'),st.fiscalSummaries[0].documents],[true,1]);
+    assert.equal((await fiscal((db,actor,i)=>followSummary(db,actor,i,'refresh'),{summary:summary.id})).status,'CREATED');
+    assert.equal((await fiscal((db,actor,i)=>followSummary(db,actor,i,'submit'),{summary:summary.id})).status,'PENDING');
+    assert.equal((await fiscal((db,actor,i)=>followSummary(db,actor,i,'refresh'),{summary:summary.id})).status,'BETA_ACCEPTED');
+    st=await snapshot('backend-a');
+    assert.equal(st.fiscalDocuments.find(x=>x.id===receipt.id).status,'BETA_ACCEPTED');
+    assert.equal(st.fiscalSummaries[0].ticket,'T-'+st.fiscalSummaries[0].code);
+    await assert.rejects(admin.query("DELETE FROM vega.fiscal_summary WHERE company_id='backend-a'"),/fiscal_history_immutable/);
+    await assert.rejects(admin.query("UPDATE vega.fiscal_summary SET documents='{}' WHERE company_id='backend-a'"),/fiscal_history_immutable/);
     await assert.rejects(admin.query("UPDATE vega.fiscal_document SET total_cents=1"),/fiscal_history_immutable|fiscal_document_totals/);
     assert.equal((await snapshot('backend-b')).fiscalDocuments.length,0);
   } finally { if(!e2e) await new Promise(r=>mock.close(r)); }
