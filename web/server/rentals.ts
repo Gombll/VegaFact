@@ -313,7 +313,7 @@ export async function rentalCommand(ctx: CommandContext) {
   } else if (action === 'Devolución') {
     const r = await one('SELECT * FROM rental WHERE id=?', s('target')),
       b = await one('SELECT * FROM bottle WHERE id=?', r.bottle_id);
-    if (['Devuelto', 'Cancelado'].includes(r.state) || b.state === 'Reservada')
+    if (['Devuelto', 'Cancelado'].includes(r.state) || ['Reservada', 'En transporte'].includes(b.state))
       throw new AppError(
         'El alquiler no tiene una entrega pendiente de devolución.',
       );

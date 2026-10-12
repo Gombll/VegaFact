@@ -138,6 +138,9 @@ const permissions: Record<string, string[]> = {
   'Iniciar reparto': ['Almacenero'],
   'Finalizar reparto': ['Almacenero'],
   'Cancelar ruta': ['Almacenero'],
+  Vehículo: ['Almacenero'],
+  'Incidencia de entrega': ['Almacenero'],
+  'Reprogramar entrega': ['Almacenero'],
   Almacén: [],
   'Transferencia de stock': ['Almacenero'],
   Proveedor: ['Contador'],
@@ -259,9 +262,11 @@ export async function readState(db: Database, actor: Actor) {
     'SELECT warehouse_id AS warehouse,product_id AS product,quantity FROM warehouse_stock ORDER BY warehouse_id,product_id',
     'SELECT t.id,t.origin_id AS origin,t.destination_id AS destination,t.product_id AS product,t.quantity,t.date,t.note,u.name AS actor FROM stock_transfer t JOIN app_user u ON u.id=t.actor_id ORDER BY t.rowid DESC',
     'SELECT id,name,doc,phone,license FROM driver ORDER BY name',
-    'SELECT r.id,r.driver_id AS driver,r.date,r.vehicle,r.note,r.state,r.started_at AS started,r.closed_at AS closed FROM dispatch_route r ORDER BY r.date DESC,r.rowid DESC',
+    'SELECT r.id,r.driver_id AS driver,r.date,r.vehicle,r.vehicle_id AS vehicleId,r.note,r.state,r.started_at AS started,r.closed_at AS closed FROM dispatch_route r ORDER BY r.date DESC,r.rowid DESC',
     'SELECT id,route_id AS route,delivery_id AS delivery,position FROM dispatch_stop ORDER BY route_id,position',
     'SELECT e.id,e.delivery_id AS delivery,e.receiver,e.note,e.created_at AS created,e.photo_key IS NOT NULL AS photo,e.signature_key IS NOT NULL AS signature,e.signature_method AS signatureMethod,u.name AS actor FROM delivery_evidence e JOIN app_user u ON u.id=e.actor_id ORDER BY e.created_at DESC',
+    'SELECT id,plate,description,capacity,active FROM vehicle ORDER BY active DESC,plate',
+    'SELECT i.id,i.route_id AS route,i.delivery_id AS delivery,i.reason,i.note,i.rescheduled_date AS rescheduled,i.created_at AS created,u.name AS actor FROM dispatch_incident i JOIN app_user u ON u.id=i.actor_id ORDER BY i.rowid DESC',
   ];
   const r = await db.batch(queries.map((q) => db.prepare(q)));
   const company = r[0].results[0] as Record<string, unknown>;
@@ -316,5 +321,7 @@ export async function readState(db: Database, actor: Actor) {
     routes: r[31].results,
     routeStops: r[32].results,
     evidence: r[33].results,
+    vehicles: r[34].results,
+    incidents: r[35].results,
   };
 }

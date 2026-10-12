@@ -4,7 +4,7 @@ import { createCommandContext } from './command-context.ts';
 import type { CommandContext, Row } from './command-context.ts';
 import { purchaseCommand } from './purchases.ts';
 import { warehouseCommand } from './warehouses.ts';
-import { dispatchCommand } from './dispatch.ts';
+import { dispatchActions, dispatchCommand } from './dispatch.ts';
 import { cashActions, cashCommand } from './cash-register.ts';
 import { catalogActions, catalogCommand } from './catalog.ts';
 import { salesActions, salesCommand } from './sales.ts';
@@ -72,7 +72,7 @@ export async function executeCommand(
       )
       .bind(id, actor.id, action, hash, revision, new Date().toISOString()),
   ];
-  if (['Conductor', 'Ruta de reparto', 'Iniciar reparto', 'Finalizar reparto', 'Cancelar ruta'].includes(action)) {
+  if (dispatchActions.includes(action)) {
     statements.push(...await dispatchCommand(db, actor, action, p));
   } else if (['Almacén', 'Transferencia de stock'].includes(action)) {
     statements.push(...await warehouseCommand(db, actor, action, p));
@@ -92,6 +92,10 @@ export async function executeCommand(
       throw new AppError(
         'Abre una caja de hoy y registra el movimiento en efectivo con fecha de hoy.',
       );
+    if (message.includes('dispatch_incident_invalid'))
+      throw new AppError('La incidencia debe corresponder a una entrega pendiente de una ruta en reparto.');
+    if (message.includes('dispatch_assignment_invalid') || message.includes('dispatch_incomplete'))
+      throw new AppError('La ruta cambió en otra sesión. Actualiza los datos y revisa sus entregas.', 409);
     if (message.includes('bottle_withdrawn'))
       throw new AppError('La botella fue retirada de servicio y no puede volver a operar.');
     if (message.includes('cash_insufficient'))

@@ -10,7 +10,9 @@ import type {
 export type Snapshot = {
   evidence: { id: string; delivery: string; receiver: string; note: string; created: string; actor: string; photo: number; signature: number; signatureMethod: string }[];
   drivers: { id: string; name: string; doc: string; phone: string; license: string }[];
-  routes: { id: string; driver: string; date: string; vehicle: string; note: string; state: string; started: string | null; closed: string | null }[];
+  vehicles: { id: string; plate: string; description: string; capacity: number; active: boolean }[];
+  incidents: { id: string; route: string; delivery: string; reason: string; note: string; rescheduled: string; created: string; actor: string }[];
+  routes: { id: string; driver: string; date: string; vehicle: string; vehicleId: string | null; note: string; state: string; started: string | null; closed: string | null }[];
   routeStops: { id: string; route: string; delivery: string; position: number }[];
   warehouses: { id: string; name: string; address: string }[];
   warehouseStock: { warehouse: string; product: string; quantity: number }[];
@@ -112,7 +114,7 @@ export type Command = (
 ) => Promise<void>;
 const empty: Snapshot = {
   evidence: [],
-  drivers: [], routes: [], routeStops: [],
+  drivers: [], routes: [], routeStops: [], vehicles: [], incidents: [],
   warehouses: [], warehouseStock: [], transfers: [],
   suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [],
   guaranteeTransactions: [],

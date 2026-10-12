@@ -573,3 +573,12 @@ option { color: var(--vf-ink); background: var(--vf-surface); }
 .signature-pad__line { position: absolute; left: 24px; right: 24px; top: 150px; padding-top: 6px; border-top: 1px solid #94a3b8; color: #64748b; font-size: 11px; pointer-events: none; }
 .signature-pad__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .signature-pad__status { flex: 1 1 200px; color: var(--vf-muted); font-size: 12px; }
+
+/* Dispatch: per-stop incidents and capacity warning. */
+.dispatch-stops { display: grid; gap: 10px; padding-left: 1.25rem; }
+.dispatch-stops > li { display: grid; gap: 8px; }
+.dispatch-stops > li > div { display: grid; gap: 2px; }
+.dispatch-stops > li > button { justify-self: start; }
+.dispatch-incident { color: var(--vf-danger-ink); }
+.dispatch-incident-form { padding: 14px; border: 1px solid var(--vf-border); border-radius: var(--vf-radius-control); background: var(--vf-surface-soft); }
+.dispatch-capacity { margin: 0 0 6px; color: var(--vf-danger-ink); font-size: 13px; }

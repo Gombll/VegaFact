@@ -182,6 +182,49 @@ try {
   await run('backend-a','Cerrar caja',{session,counted:balance,note:''});
   assert.ok((await snapshot('backend-a')).cashSessions.find(c=>c.id===session).closed);
   assert.equal((await snapshot('backend-b')).rentals.length,0);
+  // Dispatch: vehicle capacity, loading, incidents, rescheduling and return to the warehouse.
+  await run('backend-a','Conductor',{name:'Jorge Ramos',doc:'45678912',license:'Q45678912'});
+  await run('backend-a','Vehículo',{plate:'abc 123',description:'Furgón',capacity:1});
+  let st=await snapshot('backend-a');
+  const driverId=st.drivers[0].id, vehicleId=st.vehicles[0].id;
+  assert.equal(st.vehicles[0].plate,'ABC123');
+  for (const code of ['D-1','D-2']) await run('backend-a','Botella',{code,gas:'Oxígeno',date:plus(400),capacity:'10 m³',state:'Disponible'});
+  await run('backend-a','Alquiler',{client:'12345678',bottles:['D-1','D-2'],start:today(),date:plus(10),rate:5,period:'día',address:'Lima'});
+  st=await snapshot('backend-a');
+  const rentalOf=(bottle)=>st.rentals.find(r=>r.bottle===bottle&&r.state==='Activo').id;
+  for (const bottle of ['D-1','D-2']) await run('backend-a','Entrega',{rental:rentalOf(bottle),address:'Lima',responsible:'Almacén',date:today(),condition:'Buen estado'});
+  st=await snapshot('backend-a');
+  const deliveryOf=(bottle)=>st.ops.deliveries.find(d=>d.bottle===bottle&&d.state==='Programada').id;
+  const [d1,d2]=[deliveryOf('D-1'),deliveryOf('D-2')];
+  await assert.rejects(run('backend-a','Ruta de reparto',{driver:driverId,vehicle:vehicleId,date:today(),deliveries:[d1,d2]}),/lleva hasta 1/);
+  await run('backend-a','Vehículo',{target:vehicleId,description:'Furgón',capacity:2});
+  await run('backend-a','Ruta de reparto',{driver:driverId,vehicle:vehicleId,date:today(),deliveries:[d1,d2]});
+  const routeId=(await snapshot('backend-a')).routes[0].id;
+  await run('backend-a','Iniciar reparto',{route:routeId});
+  st=await snapshot('backend-a');
+  assert.deepEqual(['D-1','D-2'].map(b=>[st.bottles.find(x=>x.id===b).state,st.bottles.find(x=>x.id===b).location]),[['En transporte','Vehículo ABC123'],['En transporte','Vehículo ABC123']]);
+  await assert.rejects(run('backend-a','Devolución',{target:rentalOf('D-1'),date:today(),condition:'Buen estado',responsible:'x',residual:0,penalty:0,notes:''}),/entrega pendiente/);
+  await run('backend-a','Confirmar entrega',{target:d1});
+  await assert.rejects(run('backend-a','Finalizar reparto',{route:routeId}),/incidencia/);
+  await run('backend-a','Incidencia de entrega',{route:routeId,delivery:d2,reason:'Cliente ausente',note:'Nadie en el local',rescheduled:plus(2)});
+  await assert.rejects(run('backend-a','Incidencia de entrega',{route:routeId,delivery:d2,reason:'Otro',note:'x'}),/ya tiene/);
+  await run('backend-a','Finalizar reparto',{route:routeId});
+  st=await snapshot('backend-a');
+  assert.equal(st.bottles.find(b=>b.id==='D-1').state,'Alquilada');
+  assert.deepEqual([st.bottles.find(b=>b.id==='D-2').state,st.bottles.find(b=>b.id==='D-2').location],['Reservada','Principal']);
+  assert.equal(st.ops.deliveries.find(d=>d.id===d2).date,plus(2));
+  assert.equal(st.incidents.length,1);
+  await assert.rejects(admin.query("UPDATE vega.dispatch_incident SET note='editada'"),/dispatch_history_immutable/);
+  await assert.rejects(admin.query('DELETE FROM vega.dispatch_incident'),/dispatch_history_immutable/);
+  // The failed delivery can join a new route; while assigned it cannot be rescheduled.
+  await run('backend-a','Ruta de reparto',{driver:driverId,vehicle:vehicleId,date:plus(2),deliveries:[d2]});
+  await assert.rejects(run('backend-a','Reprogramar entrega',{delivery:d2,date:plus(3)}),/ruta vigente/);
+  await run('backend-a','Cancelar ruta',{route:(await snapshot('backend-a')).routes.find(r=>r.state==='Planificada').id});
+  await run('backend-a','Reprogramar entrega',{delivery:d2,date:plus(3),note:'Pedido del cliente'});
+  assert.equal((await snapshot('backend-a')).ops.deliveries.find(d=>d.id===d2).date,plus(3));
+  await run('backend-a','Vehículo',{target:vehicleId,description:'Furgón',capacity:2,active:false});
+  await assert.rejects(run('backend-a','Ruta de reparto',{driver:driverId,vehicle:vehicleId,date:plus(3),deliveries:[d2]}),/vehículo activo/);
+  assert.equal((await snapshot('backend-b')).vehicles.length,0);
   // Pool reuse must never retain the previous tenant context.
   const connection=await runtime.connect();
   try { assert.equal((await connection.query('SELECT count(*) AS n FROM vega.sale')).rows[0].n,'0'); }
