@@ -11,8 +11,17 @@ import { cash } from './shared';
 import type { HomeContext } from './use-home-context';
 
 export function HomeForm(ctx: HomeContext) {
-  const { saving, ops, bottles, clients, quotes, form, Form, target, clientRuc, setClientRuc, rucLookup, rucBusy, editingClient, renewing, available, save, field, lookupClientRuc, N } = ctx;
+  const { state, saving, ops, bottles, clients, quotes, form, Form, target, clientRuc, setClientRuc, rucLookup, rucBusy, editingClient, renewing, available, save, field, lookupClientRuc, N } = ctx;
   const picker = useRef<HTMLFieldSetElement>(null);
+  // Goods leave the chosen warehouse; the server records the transfer to the main one.
+  const warehousePick = state.warehouses.length > 1 && (
+    <label>
+      Almacén de salida
+      <select name="warehouse" defaultValue="main">
+        {state.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+      </select>
+    </label>
+  );
   return (
     <section className="panel form-panel">
       <h2>
@@ -37,6 +46,7 @@ export function HomeForm(ctx: HomeContext) {
                 <option>Contado</option>
               </select>
             </label>
+            {warehousePick}
             <label>
               Medio de pago (si es al contado)
               <select name="method">
@@ -224,6 +234,7 @@ export function HomeForm(ctx: HomeContext) {
                   tax={ops.company.tax}
                   quote={form === 'Cotización'}
                 />
+                {form !== 'Cotización' && warehousePick}
               </>
             )}
           </>

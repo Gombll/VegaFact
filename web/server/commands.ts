@@ -3,7 +3,7 @@ import type { Actor, Database, Statement } from './core.ts';
 import { createCommandContext } from './command-context.ts';
 import type { CommandContext, Row } from './command-context.ts';
 import { purchaseActions, purchaseCommand } from './purchases.ts';
-import { warehouseCommand } from './warehouses.ts';
+import { warehouseActions, warehouseCommand } from './warehouses.ts';
 import { dispatchActions, dispatchCommand } from './dispatch.ts';
 import { cashActions, cashCommand } from './cash-register.ts';
 import { catalogActions, catalogCommand } from './catalog.ts';
@@ -74,7 +74,7 @@ export async function executeCommand(
   ];
   if (dispatchActions.includes(action)) {
     statements.push(...await dispatchCommand(db, actor, action, p));
-  } else if (['Almacén', 'Transferencia de stock'].includes(action)) {
+  } else if (warehouseActions.includes(action)) {
     statements.push(...await warehouseCommand(db, actor, action, p));
   } else if (purchaseActions.includes(action)) {
     statements.push(...await purchaseCommand(db, actor, action, p));

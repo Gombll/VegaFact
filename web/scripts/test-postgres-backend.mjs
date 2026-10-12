@@ -266,6 +266,29 @@ try {
   await assert.rejects(run('backend-a','Anular compra',{purchase:first.id,reason:'x',returned:true}),/pagos/);
   await assert.rejects(admin.query('DELETE FROM vega.purchase_return'),/purchase_history_immutable/);
   assert.equal((await snapshot('backend-b')).purchaseOrders.length,0);
+  // Inventory: counts adjust only the counted warehouse; sales and purchases can use another warehouse.
+  const levels=async()=>{ const s=await snapshot('backend-a'); const q=(w)=>s.warehouseStock.find(x=>x.warehouse===w&&x.product==='GAS')?.quantity??0; return {total:s.ops.products.find(x=>x.id==='GAS').stock,main:q('main'),north:q(destination)}; };
+  let lv=await levels();
+  await run('backend-a','Conteo físico',{warehouse:'main',date:today(),note:'Cierre de mes',lines:[{product:'GAS',counted:lv.main-2}]});
+  let now=await levels();
+  assert.deepEqual([now.total,now.main,now.north],[lv.total-2,lv.main-2,lv.north]);
+  lv=now;
+  await run('backend-a','Conteo físico',{warehouse:destination,date:today(),lines:[{product:'GAS',counted:lv.north+1.5}]});
+  now=await levels();
+  assert.deepEqual([now.total,now.main,now.north],[lv.total+1.5,lv.main,lv.north+1.5]);
+  st=await snapshot('backend-a');
+  assert.equal(st.inventoryCountLines.find(l=>l.count===st.inventoryCounts[0].id).difference,1.5);
+  lv=now;
+  await run('backend-a','Venta',{client:'12345678',warehouse:destination,items:[{product:'GAS',description:'Oxígeno',quantity:1,price:10,discount:0}],taxRate:0,condition:'Crédito'});
+  now=await levels();
+  assert.deepEqual([now.total,now.main,now.north],[lv.total-1,lv.main,lv.north-1]);
+  lv=now;
+  await run('backend-a','Compra',{supplier,warehouse:destination,reference:'W001-1',date:today(),due:today(),tax:0,lines:[{product:'GAS',quantity:2,price:9}]});
+  now=await levels();
+  assert.deepEqual([now.total,now.main,now.north],[lv.total+2,lv.main,lv.north+2]);
+  await assert.rejects(run('backend-a','Venta',{client:'12345678',warehouse:destination,items:[{product:'GAS',description:'Oxígeno',quantity:now.north+1,price:10,discount:0}],taxRate:0,condition:'Crédito'}),/almacén/);
+  await assert.rejects(admin.query('DELETE FROM vega.inventory_count_line'),/inventory_history_immutable/);
+  assert.equal((await snapshot('backend-b')).inventoryCounts.length,0);
   // Pool reuse must never retain the previous tenant context.
   const connection=await runtime.connect();
   try { assert.equal((await connection.query('SELECT count(*) AS n FROM vega.sale')).rows[0].n,'0'); }

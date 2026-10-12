@@ -1,4 +1,5 @@
 'use client';
+import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -7,6 +8,12 @@ import type { ViewContext } from './shared';
 
 export function InventoryView(ctx: ViewContext) {
   const { ops, bottles, saving, can, open, filtered } = ctx;
+  const [lowOnly, setLowOnly] = useState(false), [kardex, setKardex] = useState('');
+  const isLow = (x: (typeof ops.products)[number]) => x.kind !== 'Servicio' && x.stock < x.minimum;
+  const low = ops.products.filter(isLow);
+  // Kardex: the product's movements in chronological order; balance is the company total after each one.
+  const kardexRows = ops.movements.filter((m) => m.item === kardex).slice().reverse();
+  const kardexProduct = ops.products.find((x) => x.id === kardex);
   return (
     <Tabs defaultValue="productos">
       <TabsList>
@@ -22,6 +29,9 @@ export function InventoryView(ctx: ViewContext) {
               <p>Existencias de gas separadas de los envases</p>
             </div>
             <div className="heading-actions">
+              <Button variant={lowOnly ? 'default' : 'outline'} aria-pressed={lowOnly} onClick={() => setLowOnly(!lowOnly)}>
+                Bajo mínimo ({low.length})
+              </Button>
               <DownloadRows rows={filtered(ops.products)} />
               <Button
                 disabled={saving || !can('Producto')}
@@ -41,7 +51,7 @@ export function InventoryView(ctx: ViewContext) {
               'Precio',
               '',
             ]}
-            rows={filtered(ops.products).map((x) => [
+            rows={filtered(lowOnly ? low : ops.products).map((x) => [
               x.id,
               x.name,
               `${x.kind} · ${x.unit}`,
@@ -84,6 +94,32 @@ export function InventoryView(ctx: ViewContext) {
               </Button>
             </div>
           </div>
+          <label className="kardex-pick">
+            Kardex del producto
+            <select value={kardex} onChange={(e) => setKardex(e.target.value)}>
+              <option value="">Todos los movimientos</option>
+              {ops.products.filter((x) => x.kind !== 'Servicio').map((x) => <option key={x.id} value={x.id}>{x.id} · {x.name}</option>)}
+            </select>
+          </label>
+          {kardexProduct ? (
+            <>
+              <p className="info-note">
+                Kardex de {kardexProduct.name}: stock actual {kardexProduct.stock} {kardexProduct.unit} · mínimo {kardexProduct.minimum}. Saldo total de la empresa después de cada movimiento.
+              </p>
+              <DownloadRows rows={kardexRows.map((m) => ({ fecha: m.date, tipo: m.type, entrada: ['Entrada', 'Ajuste positivo'].includes(m.type) ? m.quantity : '', salida: ['Entrada', 'Ajuste positivo'].includes(m.type) ? '' : m.quantity, saldo: m.balance, referencia: m.reference }))} />
+              <Rows
+                heads={['Fecha', 'Tipo', 'Entrada', 'Salida', 'Saldo', 'Referencia']}
+                rows={kardexRows.map((m) => [
+                  m.date,
+                  m.type,
+                  ['Entrada', 'Ajuste positivo'].includes(m.type) ? m.quantity : '',
+                  ['Entrada', 'Ajuste positivo'].includes(m.type) ? '' : m.quantity,
+                  m.balance,
+                  m.reference,
+                ])}
+              />
+            </>
+          ) : (
           <Rows
             heads={[
               'Fecha',
@@ -102,6 +138,7 @@ export function InventoryView(ctx: ViewContext) {
               x.reference,
             ])}
           />
+          )}
         </section>
       </TabsContent>
       <TabsContent value="almacen">

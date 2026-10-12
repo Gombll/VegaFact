@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { safeCsv } from '@/lib/operations';
 import type { Snapshot, Command } from './use-vega-state';
+import { InventoryCount } from './inventory-count';
 export function Warehouses({ state, command, saving, notice }: { state: Snapshot; command: Command; saving: boolean; notice: (text: string) => void }) {
   const [error, setError] = useState(''), [origin, setOrigin] = useState('main'), [product, setProduct] = useState(''), [view, setView] = useState('main');
   const id = useId();
@@ -23,7 +24,7 @@ export function Warehouses({ state, command, saving, notice }: { state: Snapshot
     const url = URL.createObjectURL(new Blob([safeCsv(rows)], { type: 'text/csv;charset=utf-8' })); const a = document.createElement('a'); a.href = url; a.download = 'transferencias.csv'; a.click(); URL.revokeObjectURL(url);
   }
   return <>
-    <section className="panel simple-panel"><h2>Existencias por almacén</h2><p>Ventas, compras, ajustes y recargas operan desde {warehouseName('main')}. Traslada existencias al principal antes de utilizarlas allí. El inventario general muestra el total de la empresa.</p><p>Las transferencias de esta vista registran productos ya recibidos en el destino. Las botellas individuales conservan su propio historial y no se trasladan aquí.</p>{error && <p role="alert" className="rental-charge-error">{error}</p>}
+    <section className="panel simple-panel"><h2>Existencias por almacén</h2><p>Ventas y compras pueden usar cualquier almacén: el sistema registra el traslado desde o hacia {warehouseName('main')} automáticamente. Los ajustes manuales, recargas, devoluciones y anulaciones operan desde {warehouseName('main')}; el conteo físico ajusta el almacén contado. El inventario general muestra el total de la empresa.</p><p>Las transferencias de esta vista registran productos ya recibidos en el destino. Las botellas individuales conservan su propio historial y no se trasladan aquí.</p>{error && <p role="alert" className="rental-charge-error">{error}</p>}
       <label>Consultar almacén<select value={view} onChange={(e) => setView(e.target.value)}>{state.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
       <p>{state.warehouses.find((w) => w.id === view)?.address || 'Dirección no registrada'}</p>
       <Table><TableHeader><TableRow><TableHead>Producto</TableHead><TableHead>Unidad</TableHead><TableHead>En este almacén</TableHead><TableHead>Total empresa</TableHead></TableRow></TableHeader><TableBody>{products.map((p) => <TableRow key={p.id}><TableCell>{p.id} · {p.name}</TableCell><TableCell>{p.unit}</TableCell><TableCell>{state.warehouseStock.find((s) => s.warehouse === view && s.product === p.id)?.quantity || 0}</TableCell><TableCell>{p.stock}</TableCell></TableRow>)}{!products.length && <TableRow><TableCell colSpan={4}>Registra productos y sus existencias desde Inventario o Compras.</TableCell></TableRow>}</TableBody></Table>
@@ -37,6 +38,7 @@ export function Warehouses({ state, command, saving, notice }: { state: Snapshot
       <label htmlFor={id + '-note'}>Referencia del traslado<Input id={id + '-note'} name="note" maxLength={500} required disabled={saving} /></label>
       <p className="info-note">La salida y la entrada se guardan juntas con fecha de hoy. Para corregir un traslado, registra uno de regreso con su referencia; el historial se conserva.</p><div className="form-actions"><Button type="submit" disabled={saving || !available}>Confirmar transferencia recibida</Button></div>
     </form>}</section>}
+    <InventoryCount state={state} command={command} saving={saving} notice={notice} />
     <section className="panel simple-panel"><h2>Historial de transferencias</h2><Button variant="outline" onClick={exportHistory} disabled={!state.transfers.length}>Exportar CSV</Button><Table><TableHeader><TableRow><TableHead>Fecha / referencia</TableHead><TableHead>Origen → destino</TableHead><TableHead>Producto</TableHead><TableHead>Cantidad</TableHead><TableHead>Responsable</TableHead></TableRow></TableHeader><TableBody>{state.transfers.map((t) => <TableRow key={t.id}><TableCell>{t.date}<br />{t.note}<br /><small>{t.id}</small></TableCell><TableCell>{warehouseName(t.origin)} → {warehouseName(t.destination)}</TableCell><TableCell>{productName(t.product)}</TableCell><TableCell>{t.quantity}</TableCell><TableCell>{t.actor}</TableCell></TableRow>)}{!state.transfers.length && <TableRow><TableCell colSpan={5}>No hay transferencias registradas.</TableCell></TableRow>}</TableBody></Table></section>
   </>;
 }

@@ -1,10 +1,13 @@
 import { AppError, text, number, cents, choice, newId, today } from './core.ts';
 import type { CommandContext, Row } from './command-context.ts';
+import { chosenWarehouse, TRANSFER_SQL } from './warehouses.ts';
 
 export const salesActions: readonly string[] = ['Venta', 'Cotización', 'Convertir cotización', 'Anular venta', 'Reembolso', 'Pago'];
 
 export async function salesCommand(ctx: CommandContext) {
   const { action, add, p, db, actor, company, s, m, dt, one, client, movement, nextSaleId } = ctx;
+  // Goods sold from another warehouse move to the main one first, in the same transaction.
+  const source = ['Venta', 'Convertir cotización'].includes(action) ? await chosenWarehouse(db, p.warehouse) : 'main';
   if (
     action === 'Venta' ||
     action === 'Cotización' ||
@@ -175,8 +178,10 @@ export async function salesCommand(ctx: CommandContext) {
         );
         if (l.productId) {
           const product = productCache.get(l.productId)!;
-          if (product.kind !== 'Servicio')
+          if (product.kind !== 'Servicio') {
+            if (source !== 'main') add(TRANSFER_SQL, newId('TRA'), source, 'main', product.id, l.qty, today(), 'Venta ' + saleId, actor.id);
             movement(product, 'Salida', l.qty, saleId, on);
+          }
         }
       }
       if (condition === 'Contado')

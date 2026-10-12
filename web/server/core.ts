@@ -143,6 +143,7 @@ const permissions: Record<string, string[]> = {
   'Reprogramar entrega': ['Almacenero'],
   Almacén: [],
   'Transferencia de stock': ['Almacenero'],
+  'Conteo físico': ['Almacenero'],
   Proveedor: ['Contador'],
   Compra: ['Contador'],
   'Pago a proveedor': ['Contador'],
@@ -219,7 +220,7 @@ export async function readState(db: Database, actor: Actor) {
       ? 'SELECT q.id,c.name AS client,c.id AS clientId,q.concept,q.total_cents/100.0 AS total,q.state,q.date,q.sale_id AS saleId FROM quote q JOIN client c ON c.id=q.client_id ORDER BY q.date DESC'
       : 'SELECT id FROM quote WHERE 0',
     'SELECT id,name,unit,stock,minimum,price_cents/100.0 AS price,kind,gas FROM product ORDER BY name',
-    'SELECT id,date,product_id AS item,type,quantity,balance,reference FROM movement ORDER BY date DESC',
+    'SELECT id,date,product_id AS item,type,quantity,balance,reference FROM movement ORDER BY date DESC,rowid DESC',
     finance
       ? 'SELECT p.id,p.date,p.sale_id AS sale,c.name AS client,p.amount_cents/100.0 AS amount,p.method,p.reference FROM payment p JOIN client c ON c.id=p.client_id ORDER BY p.date DESC'
       : 'SELECT id FROM payment WHERE 0',
@@ -276,6 +277,8 @@ export async function readState(db: Database, actor: Actor) {
     purchasing ? "SELECT ol.id,ol.order_id AS \"order\",ol.product_id AS product,p.name AS description,ol.quantity,ol.price_cents/100.0 AS price,COALESCE((SELECT SUM(pl.quantity) FROM purchase_line pl JOIN purchase pu ON pu.id=pl.purchase_id WHERE pl.order_line_id=ol.id AND pu.state='Registrada'),0) AS received FROM purchase_order_line ol JOIN product p ON p.id=ol.product_id ORDER BY ol.rowid" : 'SELECT id FROM purchase_order_line WHERE 0',
     purchasing ? 'SELECT r.id,r.purchase_id AS purchase,r.date,r.reason,r.total_cents/100.0 AS total,u.name AS actor FROM purchase_return r JOIN app_user u ON u.id=r.actor_id ORDER BY r.rowid DESC' : 'SELECT id FROM purchase_return WHERE 0',
     purchasing ? 'SELECT id,purchase_id AS purchase,amount_cents/100.0 AS amount,date,method,reference FROM supplier_refund ORDER BY rowid DESC' : 'SELECT id FROM supplier_refund WHERE 0',
+    'SELECT c.id,c.warehouse_id AS warehouse,c.date,c.note,c.created_at AS created,u.name AS actor FROM inventory_count c JOIN app_user u ON u.id=c.actor_id ORDER BY c.rowid DESC',
+    'SELECT id,count_id AS "count",product_id AS product,expected,counted,difference FROM inventory_count_line ORDER BY rowid',
   ];
   const r = await db.batch(queries.map((q) => db.prepare(q)));
   const company = r[0].results[0] as Record<string, unknown>;
@@ -336,5 +339,7 @@ export async function readState(db: Database, actor: Actor) {
     purchaseOrderLines: r[37].results,
     purchaseReturns: r[38].results,
     supplierRefunds: r[39].results,
+    inventoryCounts: r[40].results,
+    inventoryCountLines: r[41].results,
   };
 }

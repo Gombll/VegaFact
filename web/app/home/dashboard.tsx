@@ -1,5 +1,5 @@
 'use client';
-import { Receipt, KeyRound, Cylinder, Wrench, Wallet, ArrowUpRight, Clock } from 'lucide-react';
+import { Receipt, KeyRound, Cylinder, Wrench, Wallet, ArrowUpRight, Clock, Package } from 'lucide-react';
 import { balance } from '@/lib/operations';
 import { inspectionAlerts, overdueText } from '@/lib/maintenance';
 import { cash, Badge, Data } from './shared';
@@ -8,6 +8,7 @@ import type { HomeContext } from './use-home-context';
 export function DashboardView(ctx: HomeContext) {
   const { ops, bottles, rentals, sales, D, summary, go, available, pending } = ctx;
   const inspections = inspectionAlerts(bottles, summary.today, 30);
+  const lowStock = ops.products.filter((p) => p.kind !== 'Servicio' && p.stock < p.minimum);
   return (
     <>
       <section className="metrics">
@@ -108,9 +109,16 @@ export function DashboardView(ctx: HomeContext) {
         <section className="panel attention">
           <div className="section-heading">
             <h2>Necesita tu atención</h2>
-            <span className="count">3</span>
+            <span className="count">4</span>
           </div>
           {[
+            [
+              `${lowStock.length} productos bajo mínimo`,
+              lowStock.length ? lowStock.slice(0, 3).map((p) => p.name).join(', ') + (lowStock.length > 3 ? '…' : '') : 'Existencias por encima del mínimo',
+              'Ver inventario',
+              'Inventario',
+              Package,
+            ],
             [
               `${rentals.filter((r) => r.state === 'Vencido').length} devoluciones vencidas`,
               'Revisa las botellas pendientes de retorno',

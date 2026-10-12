@@ -1,5 +1,6 @@
 import { AppError, text, number, cents, date, choice, newId, today } from './core.ts';
 import type { Actor, Database, Statement } from './core.ts';
+import { chosenWarehouse, TRANSFER_SQL } from './warehouses.ts';
 type Product = { id: string; name: string; kind: string; stock: number };
 type OrderLine = { id: string; product_id: string; quantity: number; price_cents: number; received: number };
 
@@ -147,6 +148,11 @@ export async function purchaseCommand(db: Database, actor: Actor, action: string
     add('INSERT INTO purchase (id,supplier_id,reference,date,due_date,subtotal_cents,tax_cents,total_cents,note,actor_id,order_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)', id, supplier, reference, on, due, subtotal, tax, subtotal + tax, text(p.note ?? '', 'Nota', 1000, true), actor.id, orderId);
     for (const line of lines) add('INSERT INTO purchase_line (id,purchase_id,product_id,description,quantity,price_cents,total_cents,affects_stock,order_line_id) VALUES (?,?,?,?,?,?,?,?,?)', newId('PCL'), id, line.item.id, line.item.name, line.quantity, line.price, line.total, line.item.kind === 'Servicio' ? 0 : 1, line.orderLine);
     moveStock(quantities, 'Entrada', on, 'Compra ' + id + ' · ' + reference, 'Stock inválido.');
+    // Received into another warehouse: the entry lands in the main one and moves on in the same transaction.
+    const warehouse = await chosenWarehouse(db, p.warehouse);
+    if (warehouse !== 'main')
+      for (const [productId, qty] of quantities)
+        if (products.get(productId)!.kind !== 'Servicio') add(TRANSFER_SQL, newId('TRA'), 'main', warehouse, productId, round3(qty), today(), 'Recepción de la compra ' + id, actor.id);
     if (orderId) add('UPDATE purchase_order SET state=? WHERE id=?', receptionState(orderLines, receivedNow), orderId);
     return statements;
   }

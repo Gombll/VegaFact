@@ -124,6 +124,7 @@ export function Purchases({ state, command, saving, reload, notice }: { state: S
         <label htmlFor={prefix + '-ref'}>Comprobante del proveedor<Input id={prefix + '-ref'} name="reference" required maxLength={80} placeholder="F001-000123" disabled={saving} /></label>
         <label htmlFor={prefix + '-date'}>Fecha de recepción<Input id={prefix + '-date'} name="date" type="date" required max={limaDate()} defaultValue={limaDate()} disabled={saving} /></label>
         <label htmlFor={prefix + '-due'}>Vencimiento<Input id={prefix + '-due'} name="due" type="date" required defaultValue={limaDate()} disabled={saving} /></label>
+        {state.warehouses.length > 1 && <label>Almacén de recepción<select name="warehouse" defaultValue="main" disabled={saving}>{state.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
         <LinesEditor lines={lines} setLines={setLines} products={state.ops.products} saving={saving} prefix={prefix} fixed={!!receivingOrder} />
         <label htmlFor={prefix + '-tax'}>Impuesto total del comprobante<Input id={prefix + '-tax'} type="number" min="0" step="0.01" value={tax} required disabled={saving} onChange={(e) => setTax(e.target.value)} /></label>
         <label htmlFor={prefix + '-note'}>Observación<Input id={prefix + '-note'} name="note" maxLength={1000} disabled={saving} /></label>

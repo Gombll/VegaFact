@@ -24,6 +24,8 @@ export type Snapshot = {
   purchaseOrderLines: { id: string; order: string; product: string; description: string; quantity: number; price: number; received: number }[];
   purchaseReturns: { id: string; purchase: string; date: string; reason: string; total: number; actor: string }[];
   supplierRefunds: { id: string; purchase: string; amount: number; date: string; method: string; reference: string }[];
+  inventoryCounts: { id: string; warehouse: string; date: string; note: string; created: string; actor: string }[];
+  inventoryCountLines: { id: string; count: string; product: string; expected: number; counted: number; difference: number }[];
   purchasePayments: { id: string; purchase: string; amount: number; date: string; method: string; reference: string }[];
   guaranteeTransactions: {
     id: string;
@@ -120,7 +122,7 @@ const empty: Snapshot = {
   evidence: [],
   drivers: [], routes: [], routeStops: [], vehicles: [], incidents: [],
   warehouses: [], warehouseStock: [], transfers: [],
-  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [], purchaseOrders: [], purchaseOrderLines: [], purchaseReturns: [], supplierRefunds: [],
+  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [], purchaseOrders: [], purchaseOrderLines: [], purchaseReturns: [], supplierRefunds: [], inventoryCounts: [], inventoryCountLines: [],
   guaranteeTransactions: [],
   penaltyCharges: [],
   cashSessions: [],
