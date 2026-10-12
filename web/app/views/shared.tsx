@@ -40,6 +40,9 @@ export type Props = {
   documents: SavedDocument[];
   reload: () => Promise<void>;
   clientAddresses: { id: string; client: string; label: string; address: string; contact: string; phone: string }[];
+  /** Electronic invoicing settings, shown in Configuración → Integraciones. */
+  fiscal?: ReactNode;
+  apiFactReady?: boolean;
 };
 /** Page state and actions owned by ExtendedViews and shared by every view. */
 export type ViewContext = Props & {

@@ -1,14 +1,29 @@
 'use client';
-import { Receipt, KeyRound, Cylinder, Wrench, Wallet, ArrowUpRight, Clock, Package } from 'lucide-react';
+import { Receipt, KeyRound, Cylinder, Wrench, Wallet, ArrowUpRight, Clock, Package, FileBadge, CheckCircle2 } from 'lucide-react';
 import { balance } from '@/lib/operations';
 import { inspectionAlerts, overdueText } from '@/lib/maintenance';
 import { cash, Badge, Data } from './shared';
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 import type { HomeContext } from './use-home-context';
 
 export function DashboardView(ctx: HomeContext) {
-  const { ops, bottles, rentals, sales, D, summary, go, available, pending } = ctx;
+  const { state, ops, bottles, rentals, sales, D, summary, go, available, pending } = ctx;
   const inspections = inspectionAlerts(bottles, summary.today, 30);
   const lowStock = ops.products.filter((p) => p.kind !== 'Servicio' && p.stock < p.minimum);
+  const overdueRentals = rentals.filter((r) => r.state === 'Vencido').length;
+  const unpaid = sales.filter((s) => balance(s, ops.payments) > 0).length;
+  const fiscal = state.fiscalDocuments;
+  const rejected = fiscal.filter((d) => d.status === 'BETA_REJECTED').length;
+  const unsent = fiscal.filter((d) => d.status === 'CREATED').length;
+  // Only what needs action; each kind keeps its own color.
+  const attention = [
+    { count: lowStock.length, title: plural(lowStock.length, 'producto bajo mínimo', 'productos bajo mínimo'), sub: lowStock.slice(0, 3).map((p) => p.name).join(', ') + (lowStock.length > 3 ? '…' : ''), link: 'Ver inventario', target: 'Inventario', Icon: Package, tone: 'warning' },
+    { count: overdueRentals, title: plural(overdueRentals, 'devolución vencida', 'devoluciones vencidas'), sub: 'Revisa las botellas pendientes de retorno', link: 'Revisar alquileres', target: 'Alquileres', Icon: Clock, tone: 'purple' },
+    { count: inspections.items.length, title: plural(inspections.items.length, 'prueba o inspección', 'pruebas e inspecciones'), sub: inspections.overdue.length ? `${overdueText(inspections.overdue.length)} · ${inspections.upcoming.length} en los próximos 30 días` : 'Vencen en los próximos 30 días', link: 'Ver mantenimiento', target: 'Mantenimiento', Icon: Wrench, tone: 'info' },
+    { count: unpaid, title: plural(unpaid, 'venta por cobrar', 'ventas por cobrar'), sub: 'Revisa los saldos de tus clientes', link: 'Gestionar cobros', target: 'Cobros', Icon: Wallet, tone: 'success' },
+    { count: rejected + unsent, title: plural(rejected + unsent, 'comprobante electrónico por atender', 'comprobantes electrónicos por atender'), sub: [rejected && plural(rejected, 'rechazado', 'rechazados'), unsent && plural(unsent, 'sin enviar', 'sin enviar')].filter(Boolean).join(' · '), link: 'Ver comprobantes', target: 'Ventas', Icon: FileBadge, tone: 'danger' },
+  ].filter((a) => a.count > 0);
   return (
     <>
       <section className="metrics">
@@ -16,8 +31,8 @@ export function DashboardView(ctx: HomeContext) {
           [
             'Ventas de hoy',
             cash(summary.daily),
-            summary.count +
-              ' documentos · mes: ' +
+            plural(summary.count, 'documento', 'documentos') +
+              ' · mes: ' +
               cash(summary.monthly),
             Receipt,
           ],
@@ -40,8 +55,7 @@ export function DashboardView(ctx: HomeContext) {
                 (r) => !['Devuelto', 'Cancelado'].includes(r.state),
               ).length,
             ),
-            rentals.filter((r) => r.state === 'Vencido').length +
-              ' devolución fuera de plazo',
+            overdueRentals ? plural(overdueRentals, 'devolución fuera de plazo', 'devoluciones fuera de plazo') : 'Todas dentro de plazo',
             KeyRound,
           ],
         ].map(([title, val, note, Icon]) => {
@@ -109,59 +123,28 @@ export function DashboardView(ctx: HomeContext) {
         <section className="panel attention">
           <div className="section-heading">
             <h2>Necesita tu atención</h2>
-            <span className="count">4</span>
+            {attention.length > 0 && <span className="count">{attention.length}</span>}
           </div>
-          {[
-            [
-              `${lowStock.length} productos bajo mínimo`,
-              lowStock.length ? lowStock.slice(0, 3).map((p) => p.name).join(', ') + (lowStock.length > 3 ? '…' : '') : 'Existencias por encima del mínimo',
-              'Ver inventario',
-              'Inventario',
-              Package,
-            ],
-            [
-              `${rentals.filter((r) => r.state === 'Vencido').length} devoluciones vencidas`,
-              'Revisa las botellas pendientes de retorno',
-              'Revisar alquiler',
-              'Alquileres',
-              Clock,
-            ],
-            [
-              `${inspections.items.length} pruebas e inspecciones`,
-              inspections.overdue.length
-                ? `${overdueText(inspections.overdue.length)} · ${inspections.upcoming.length} en los próximos 30 días`
-                : 'Vencen en los próximos 30 días',
-              'Ver mantenimiento',
-              'Mantenimiento',
-              Wrench,
-            ],
-            [
-              `${sales.filter((s) => balance(s, ops.payments) > 0).length} comprobantes por cobrar`,
-              'Revisa los saldos de tus clientes',
-              'Gestionar cobros',
-              'Cobros',
-              Wallet,
-            ],
-          ].map(([title, sub, link, target, Icon]) => {
-            const I = Icon as typeof Clock;
-            return (
-              <button
-                key={String(title)}
-                onClick={() => go(String(target))}
-              >
-                <span className="alert-icon">
-                  <I size={19} />
-                </span>
-                <div>
-                  <strong>{String(title)}</strong>
-                  <p>{String(sub)}</p>
-                  <small>
-                    {String(link)} <ArrowUpRight size={13} />
-                  </small>
-                </div>
-              </button>
-            );
-          })}
+          {attention.map(({ title, sub, link, target, Icon, tone }) => (
+            <button key={target} data-tone={tone} onClick={() => go(target)}>
+              <span className="alert-icon">
+                <Icon size={19} />
+              </span>
+              <div>
+                <strong>{title}</strong>
+                <p>{sub}</p>
+                <small>
+                  {link} <ArrowUpRight size={13} />
+                </small>
+              </div>
+            </button>
+          ))}
+          {!attention.length && (
+            <div className="attention-clear">
+              <span className="alert-icon"><CheckCircle2 size={19} /></span>
+              <div><strong>Todo en orden</strong><p>No hay stock bajo, devoluciones vencidas, inspecciones ni cobros pendientes.</p></div>
+            </div>
+          )}
         </section>
       </div>
       <div className="dashboard-grid lower">

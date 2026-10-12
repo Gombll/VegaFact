@@ -6,7 +6,7 @@ import { Rows } from './shared';
 import type { ViewContext } from './shared';
 
 export function SettingsView(ctx: ViewContext) {
-  const { ops, saving, can, open, run } = ctx;
+  const { ops, saving, can, open, run, fiscal, apiFactReady } = ctx;
   return (
     <Tabs defaultValue="empresa">
       <TabsList>
@@ -93,9 +93,9 @@ export function SettingsView(ctx: ViewContext) {
                 'Documentos PDF',
                 'Generación, almacenamiento y descarga disponibles',
               ],
-              ['SUNAT / proveedor electrónico', 'Proveedor por definir'],
-              ['Base de datos', 'Conectada · Cloudflare D1'],
-              ['Firma y fotografías', 'Pendiente de almacenamiento'],
+              ['SUNAT / proveedor electrónico', apiFactReady ? 'ApiFact · entorno de pruebas (beta)' : 'ApiFact sin configurar en el servidor'],
+              ['Base de datos', 'PostgreSQL · datos aislados por empresa'],
+              ['Firma y fotografías', 'Guardadas en el almacenamiento privado de documentos'],
               [
                 'Exportación de datos',
                 'CSV disponible · no sustituye un respaldo completo',
@@ -103,6 +103,7 @@ export function SettingsView(ctx: ViewContext) {
             ]}
           />
         </section>
+        {fiscal}
       </TabsContent>
     </Tabs>
   );

@@ -65,7 +65,7 @@ export function ReportsView(ctx: ViewContext) {
     <section className="panel reports">
       <div className="section-heading">
         <div>
-          <h2>Reportes</h2>
+          <h2>Resumen del periodo</h2>
           <p>Comprobantes internos vigentes del periodo. Los importes por producto y cliente no incluyen impuesto.</p>
         </div>
         <div className="heading-actions">
@@ -82,15 +82,15 @@ export function ReportsView(ctx: ViewContext) {
       <div className="report-range">
         <label htmlFor="report-from">Desde<Input id="report-from" type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
         <label htmlFor="report-to">Hasta<Input id="report-to" type="date" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
-        <span aria-live="polite">{busy ? 'Calculando…' : report ? `${report.from} a ${report.to}` : ''}</span>
+        <span aria-live="polite">{busy ? 'Calculando…' : ''}</span>
       </div>
       {error && <p role="alert" className="rental-charge-error">{error}</p>}
       {report && <>
         <div className="report-tiles">
           {([
-            ['Ventas del periodo', money(report.summary.total), `${report.summary.documents} comprobantes · impuesto ${money(report.summary.tax)}`],
+            ['Ventas del periodo', money(report.summary.total), `${report.summary.documents} ${report.summary.documents === 1 ? 'comprobante' : 'comprobantes'} · impuesto ${money(report.summary.tax)}`],
             ['Cobrado', money(report.summary.collected), 'Pagos registrados en el periodo'],
-            ['Ingresos por alquiler', money(report.summary.rentalIncome), `${report.summary.rentalCharges} cargos de alquiler, sin impuesto`],
+            ['Ingresos por alquiler', money(report.summary.rentalIncome), `${report.summary.rentalCharges} ${report.summary.rentalCharges === 1 ? 'cargo' : 'cargos'} de alquiler, sin impuesto`],
             ['Anulados', String(report.summary.annulled), money(report.summary.annulledTotal)],
             ['Por cobrar', money(report.aging.reduce((n, a) => n + a.total, 0)), `al ${report.to}`],
           ] as const).map(([label, value, note]) => <div key={label}><small>{label}</small><strong>{value}</strong><small>{note}</small></div>)}

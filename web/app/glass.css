@@ -619,3 +619,33 @@ option { color: var(--vf-ink); background: var(--vf-surface); }
 .fiscal-summaries { display: grid; gap: 10px; margin-top: 22px; }
 .fiscal-summaries h3 { margin: 0; font-size: 1rem; }
 .fiscal-summary-pending { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border: 1px dashed var(--vf-border); border-radius: var(--vf-radius-control); }
+
+/* Attention list: each alert keeps its color whatever its position. */
+.attention > button[data-tone='warning'] .alert-icon { background: var(--vf-warning-bg); color: var(--vf-warning-ink); }
+.attention > button[data-tone='purple'] .alert-icon { background: var(--vf-purple-bg); color: var(--vf-purple-ink); }
+.attention > button[data-tone='info'] .alert-icon { background: var(--vf-info-bg); color: var(--vf-info-ink); }
+.attention > button[data-tone='success'] .alert-icon { background: var(--vf-success-bg); color: var(--vf-success-ink); }
+.attention > button[data-tone='danger'] .alert-icon { background: var(--vf-danger-bg); color: var(--vf-danger-ink); }
+.attention-clear { display: flex; gap: 13px; padding: 18px 20px; border-top: 1px solid var(--vf-border); }
+.attention-clear .alert-icon { background: var(--vf-success-bg); color: var(--vf-success-ink); }
+
+/* Electronic documents panel: blocks under the heading follow the panel's 24px inset. */
+.operation-panel > .fiscal-issue { margin: 4px 24px 18px; }
+.operation-panel > .fiscal-preview { margin: 0 24px 20px; }
+.operation-panel > .info-note, .operation-panel > .rental-charge-error { margin: 0 24px 16px; }
+.operation-panel > .fiscal-summaries { margin-top: 0; padding: 22px 24px 24px; border-top: 1px solid var(--vf-border); }
+.fiscal-issue > button { flex: none; }
+.row-actions .evidence-link { min-height: 32px; padding: 4px 10px; border-radius: var(--vf-radius-control); font-size: 12px; font-weight: 600; text-decoration: none; }
+.operation-panel > form.record-form { padding: 0 24px 22px; }
+[data-slot='tabs-content'] > .operation-panel { margin-top: 18px; }
+
+/* Reports: everything under the heading keeps the panel inset; tables stay full width. */
+.reports > .report-range, .reports > .report-tiles, .reports > h3, .reports > .info-note, .reports > [role='alert'] { margin-left: 24px; margin-right: 24px; }
+.panel.reports { padding-bottom: 24px; }
+.short-id { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* The sidebar is dark in both themes: its cards, counters and toggle use the nav palette, never page glass. */
+.vega-sidebar .company-switcher { background: var(--vf-nav-hover); border-color: var(--vf-nav-border); }
+.vega-sidebar .theme-toggle__track { background: var(--vf-nav-hover); border-color: var(--vf-nav-border); }
+.vega-sidebar .nav-count { background: var(--vf-nav-raised); color: var(--vf-nav-text); font-weight: 600; }
+.vega-sidebar .sidebar-help small { color: var(--vf-nav-muted); }

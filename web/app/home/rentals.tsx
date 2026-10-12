@@ -26,7 +26,8 @@ export function RentalsView(ctx: HomeContext) {
               (filter === 'Todos' || filter === r.state),
           )
           .map((r) => [
-            r.id,
+            // Contract codes carry a UUID; show its start and keep the full code on hover.
+            <span key="id" className="short-id" title={r.id}>{r.id.length > 14 ? r.id.slice(0, 12) + '…' : r.id}</span>,
             r.client,
             <button
               key="cell-35339"

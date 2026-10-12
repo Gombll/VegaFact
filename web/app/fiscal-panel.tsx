@@ -183,18 +183,21 @@ export function FiscalCredentials({ notice }: { notice: (s: string) => void }) {
   };
   return (
     <section className="panel operation-panel"><header className="operation-panel-heading"><KeyRound aria-hidden="true" /><div><h2>Certificado de firma (SUNAT beta)</h2><p>ApiFact firma los comprobantes con este certificado y lo guarda cifrado. En beta se usa el usuario público MODDATOS; las credenciales de producción aún no se aceptan.</p></div></header>
-      {error && <p role="alert" className="rental-charge-error">{error}</p>}
+      {/* An unlinked issuer is a setup step, not a failure. */}
+      {error && (/emisor ApiFact vinculado/.test(error)
+        ? <p className="info-note">Primero vincula el emisor ApiFact de esta empresa desde la consola de plataforma (Gestionar clientes SaaS).</p>
+        : <p role="alert" className="rental-charge-error">{error}</p>)}
       {status && <p className="info-note">
         Modo de ApiFact: <strong>{status.mode === 'beta' ? 'SUNAT beta' : status.mode === 'disabled' ? 'envíos deshabilitados' : status.mode}</strong> ·
         Certificado: <strong>{status.credentialsConfigured ? 'cargado' : 'sin cargar'}</strong> ·
         {status.canSubmit ? ' Listo para enviar facturas a SUNAT beta.' : ' Todavía no se pueden enviar comprobantes.'}
       </p>}
-      <form className="record-form" onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget); }}>
+      {!/emisor ApiFact vinculado/.test(error) && <form className="record-form" onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget); }}>
         <label htmlFor={id + '-cert'}>Certificado (.pem, .crt)<Input id={id + '-cert'} name="certificate" type="file" accept=".pem,.crt,.cer" required disabled={busy} /></label>
         <label htmlFor={id + '-key'}>Clave privada (.pem, .key)<Input id={id + '-key'} name="privateKey" type="file" accept=".pem,.key" required disabled={busy} /></label>
         <p className="info-note">Si tu certificado está en .pfx o .p12, conviértelo a PEM (certificado y clave por separado) con tu proveedor o tu contador. Debe ser RSA de 2048 bits o más y estar vigente.</p>
         <div className="form-actions"><Button type="submit" disabled={busy}>{busy ? 'Validando…' : status?.credentialsConfigured ? 'Reemplazar certificado' : 'Cargar certificado'}</Button></div>
-      </form>
+      </form>}
     </section>
   );
 }

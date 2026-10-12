@@ -16,7 +16,8 @@ import { ExtendedViews } from './extended-views';
 import { Wind, BarChart3, Plus, ChevronRight, Search, Bell, LogOut, Download, QrCode } from 'lucide-react';
 import { technicalRoles } from '@/lib/maintenance';
 import { labelsUrl } from '@/lib/qr';
-import { SidebarProvider, Sidebar, SidebarHeader, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarTrigger } from '@/components/ui/sidebar';
+import { SidebarProvider, Sidebar, SidebarHeader, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
+import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
@@ -30,6 +31,35 @@ import { BottlesView } from './home/bottles';
 import { ClientsView } from './home/clients';
 import { RentalsView } from './home/rentals';
 import { SalesView } from './home/sales';
+
+/** One line under each page title saying what the page is for. */
+const pageSubtitles: Record<string, string> = {
+  Resumen: 'Operación actual · Datos guardados en tu empresa',
+  Clientes: 'Datos, direcciones de entrega, crédito y estado de cuenta de cada cliente.',
+  Ventas: 'Ventas, pagos y comprobantes electrónicos.',
+  Cotizaciones: 'Propuestas para tus clientes, listas para convertirse en venta.',
+  Botellas: 'Cada cilindro con identidad, ubicación e historial propios.',
+  Alquileres: 'Controla entregas, vencimientos y el retorno de cada botella.',
+  Inventario: 'Existencias, movimientos, conteos físicos y kardex.',
+  Almacenes: 'Dónde está cada producto y las transferencias entre locales.',
+  Entregas: 'Entregas programadas y su evidencia: firma, fotos y receptor.',
+  Reparto: 'Rutas por conductor y vehículo, carga, incidencias y reprogramación.',
+  Devoluciones: 'Botellas que vuelven de los clientes y su revisión.',
+  Mantenimiento: 'Pruebas hidrostáticas, inspecciones y órdenes técnicas.',
+  Cobros: 'Pagos de clientes, garantías y devoluciones de dinero.',
+  Caja: 'Apertura, movimientos y cierre de caja del día.',
+  Compras: 'Órdenes de compra, recepciones, proveedores y pagos.',
+  Reportes: 'Ventas, rentabilidad, botellas y cuentas por cobrar por periodo.',
+  Configuración: 'Empresa, usuarios, permisos e integraciones.',
+  'Mi acceso': 'Tu contraseña y el acceso a tu cuenta.',
+};
+
+/** On phones the menu is a sheet over the page; close it once a section is chosen. */
+function CloseMenuOnNavigate({ page }: { page: string }) {
+  const { setOpenMobile } = useSidebar();
+  useEffect(() => { setOpenMobile(false); }, [page, setOpenMobile]);
+  return null;
+}
 
 export default function Home() {
   const ctx = useHomeContext();
@@ -78,6 +108,7 @@ export default function Home() {
     );
   return (
     <SidebarProvider>
+      <CloseMenuOnNavigate page={page} />
       <a className="skip-link" href="#main-content">Ir al contenido</a>
       <Sidebar className="vega-sidebar">
         <SidebarHeader>
@@ -179,13 +210,7 @@ export default function Home() {
                       : page}
               </h1>
               <p>
-                {page === 'Resumen'
-                  ? 'Operación actual · Datos guardados en tu empresa'
-                  : page === 'Botellas'
-                    ? 'Cada cilindro con identidad, ubicación e historial propios.'
-                    : page === 'Alquileres'
-                      ? 'Controla entregas, vencimientos y el retorno de cada botella.'
-                      : 'Gestiona tu operación · Almacén principal'}
+                {pageSubtitles[page] ?? 'Gestiona tu operación'}
               </p>
             </div>
             <div className="heading-actions">
@@ -331,8 +356,6 @@ export default function Home() {
               {page === 'Caja' && <CashRegister state={state} command={command} saving={saving} reload={reload} notice={N} />}
               {page === 'Cobros' && <GuaranteeSettlement state={state} command={command} saving={saving} reload={reload} notice={N} />}
               {page === 'Ventas' && <FiscalPanel state={state} reload={reload} notice={N} />}
-              {page === 'Configuración' && can('Serie fiscal') && <FiscalSeries state={state} command={command} saving={saving} notice={N} />}
-              {page === 'Configuración' && state.user.role === 'Administrador' && state.apiFactReady && <FiscalCredentials notice={N} />}
               {['Ventas', 'Cobros'].includes(page) && <Cancellations key={page + '-cancellations'} state={state} command={command} saving={saving} reload={reload} notice={N} />}
               {['Alquileres', 'Cobros'].includes(page) && (
                 <RentalCharges
@@ -370,6 +393,11 @@ export default function Home() {
                   reload={reload}
                   actions={state.actions}
                   clientAddresses={state.clientAddresses}
+                  apiFactReady={state.apiFactReady}
+                  fiscal={<>
+                    {can('Serie fiscal') && <FiscalSeries state={state} command={command} saving={saving} notice={N} />}
+                    {state.user.role === 'Administrador' && state.apiFactReady && <FiscalCredentials notice={N} />}
+                  </>}
                 />
               )}
               {page === 'Entregas' && <DeliveryEvidence state={state} reload={reload} notice={N} />}
