@@ -18,7 +18,7 @@ export type PdfSource = {
   total: number;
   notes: string[];
 };
-const clean = (s: unknown) =>
+export const clean = (s: unknown) =>
   (typeof s === 'string' || typeof s === 'number' ? String(s) : '')
     .replace(/[\u2080-\u2089]/g, (c) => String(c.charCodeAt(0) - 0x2080))
     .replace(/[\u2010-\u2015]/g, '-')

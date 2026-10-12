@@ -1,3 +1,4 @@
+import { technicalRoles } from '../lib/maintenance.ts';
 export interface Statement {
   bind(...values: unknown[]): Statement;
   first<T = Record<string, unknown>>(): Promise<T | null>;
@@ -185,7 +186,17 @@ export async function readState(db: Database, actor: Actor) {
       actor.role,
     ),
     admin = actor.role === 'Administrador',
-    purchasing = ['Administrador', 'Contador'].includes(actor.role);
+    purchasing = ['Administrador', 'Contador'].includes(actor.role),
+    technical = technicalRoles.includes(actor.role);
+  // Each role lists only the document kinds it may open (see allowDocuments).
+  const documentKinds =
+    [
+      finance ? '' : "kind = 'service-order'",
+      purchasing ? '' : "kind NOT IN ('purchase','purchase-payment')",
+      technical ? '' : "kind <> 'service-order'",
+    ]
+      .filter(Boolean)
+      .join(' AND ') || 'true';
   const queries = [
     "SELECT *,next_sale AS nextSale FROM company_settings WHERE id='main'",
     'SELECT b.*,b.last_test AS lastTest,b.next_inspection AS nextInspection FROM bottle b ORDER BY b.id',
@@ -216,8 +227,8 @@ export async function readState(db: Database, actor: Actor) {
     admin
       ? 'SELECT id,actor_id AS actor,action,created_at AS date FROM command_log ORDER BY created_at DESC LIMIT 100'
       : 'SELECT id FROM command_log WHERE 0',
-    finance
-      ? `SELECT id,kind,source_id AS sourceId,filename,created_at AS created FROM document ${purchasing ? '' : "WHERE kind NOT IN ('purchase','purchase-payment')"} ORDER BY created_at DESC`
+    finance || technical
+      ? `SELECT id,kind,source_id AS sourceId,filename,created_at AS created FROM document WHERE ${documentKinds} ORDER BY created_at DESC`
       : 'SELECT id FROM document WHERE 0',
     finance
       ? 'SELECT rc.id,rc.rental_id AS rental,rc.sale_id AS sale,rc.from_date AS start,rc.through_date AS end,rc.partial_policy AS policy,(rc.subtotal_cents+rc.tax_cents)/100.0 AS total,rc.is_final AS final,s.state FROM rental_charge rc JOIN sale s ON s.id=rc.sale_id ORDER BY s.date DESC,rc.from_date DESC'

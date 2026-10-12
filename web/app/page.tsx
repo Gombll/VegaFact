@@ -13,13 +13,16 @@ import { Warehouses } from './warehouses';
 import { Dispatch } from './dispatch';
 import { DeliveryEvidence } from './delivery-evidence';
 import { ExtendedViews } from './extended-views';
-import { Wind, BarChart3, Plus, ChevronRight, Search, Bell, LogOut, Download } from 'lucide-react';
+import { Wind, BarChart3, Plus, ChevronRight, Search, Bell, LogOut, Download, QrCode } from 'lucide-react';
+import { technicalRoles } from '@/lib/maintenance';
+import { labelsUrl } from '@/lib/qr';
 import { SidebarProvider, Sidebar, SidebarHeader, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarTrigger } from '@/components/ui/sidebar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { nav, Badge } from './home/shared';
 import { useHomeContext } from './home/use-home-context';
+import { ScanButton } from './scan-button';
 import { HomeForm } from './home/form';
 import { DashboardView } from './home/dashboard';
 import { BottlesView } from './home/bottles';
@@ -267,6 +270,20 @@ export default function Home() {
                       placeholder="Buscar por código, nombre o estado…"
                     />
                   </div>
+                  <ScanButton
+                    compact
+                    label="Escanear botella"
+                    onCode={(code) => {
+                      const bottle = bottles.find((b) => b.id === code);
+                      if (!bottle) {
+                        N(`No hay una botella registrada con el código ${code}.`);
+                        return;
+                      }
+                      // Filters the current page by the code (on Botellas, the cylinder's row and sheet link).
+                      Q(code);
+                      F('Todos');
+                    }}
+                  />
                   <div className="filter-buttons">
                     {(page === 'Botellas'
                       ? ['Todos', 'Disponible', 'Alquilada']
@@ -404,6 +421,12 @@ export default function Home() {
                 <dt>Próxima inspección periódica</dt>
                 <dd>{detail.nextInspection || 'Sin programar'}</dd>
               </dl>
+              {technicalRoles.includes(state.user.role) && (
+                <Button variant="outline" onClick={() => window.open(labelsUrl([detail.id]), '_blank', 'noopener')}>
+                  <QrCode size={16} aria-hidden="true" />
+                  Imprimir etiqueta QR
+                </Button>
+              )}
               <h3>Historial técnico</h3>
               <div className="timeline">
                 {ops.orders.some((o) => o.bottle === detail.id) ? (

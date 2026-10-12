@@ -142,3 +142,6 @@ export function inspectionAlerts<T extends Dated>(bottles: T[], today: string, w
     upcoming: items.filter((x) => x.days >= 0),
   };
 }
+
+/** Roles that work with cylinders: may read technical documents and print QR labels. */
+export const technicalRoles = ['Administrador', 'Técnico', 'Almacenero', 'Contador'];

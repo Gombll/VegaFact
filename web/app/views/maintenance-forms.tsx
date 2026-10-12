@@ -1,5 +1,7 @@
 'use client';
+import { useRef } from 'react';
 import type { MouseEvent } from 'react';
+import { ScanButton } from '../scan-button';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import {
@@ -14,9 +16,22 @@ import type { WorkType } from '@/lib/maintenance';
 import { today, Field, Pick } from './shared';
 import type { ViewContext } from './shared';
 
-export function MaintenanceOrderFields({ bottles }: { bottles: ViewContext['bottles'] }) {
+export function MaintenanceOrderFields({ bottles, notice }: { bottles: ViewContext['bottles']; notice: ViewContext['notice'] }) {
+  const scanArea = useRef<HTMLDivElement>(null);
+  const selectScanned = (code: string) => {
+    const select = scanArea.current?.closest('form')?.querySelector<HTMLSelectElement>('select[name="bottle"]');
+    if (!select || ![...select.options].some((o) => o.value === code)) {
+      notice(`${code} no está disponible para trabajo técnico.`);
+      return;
+    }
+    select.value = code;
+    notice(`${code} seleccionada.`);
+  };
   return (
     <>
+      <div className="form-scan" ref={scanArea}>
+        <ScanButton label="Escanear botella" onCode={selectScanned} />
+      </div>
       <Pick
         name="bottle"
         label="Botella"

@@ -30,4 +30,4 @@ La ficha de cada botella muestra el historial técnico (trabajo, fecha, técnico
 
 Las órdenes anteriores a esta versión no tienen lista de verificación. La migración `0011` toma como última prueba la fecha de la prueba hidrostática aprobada más reciente de cada botella.
 
-El informe técnico en PDF queda para la próxima etapa, junto con las etiquetas QR.
+La orden de trabajo y el informe técnico en PDF, y las etiquetas QR, se describen en `etiquetas-qr.md`.

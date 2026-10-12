@@ -7,7 +7,7 @@ import type { ViewContext } from './shared';
 import { MaintenanceOrderFields, TechnicalResultFields } from './maintenance-forms';
 
 export function RecordForm(ctx: ViewContext) {
-  const { ops, bottles, rentals, sales, saving, result, setResult, form, setForm, target, submit, product, user } = ctx;
+  const { ops, bottles, rentals, sales, saving, result, setResult, form, setForm, target, submit, product, user, notice } = ctx;
   return (
     <section className="panel form-panel">
       <div className="section-heading">
@@ -319,7 +319,7 @@ export function RecordForm(ctx: ViewContext) {
             <Field name="notes" label="Observaciones de recepción" />
           </>
         )}
-        {form === 'Mantenimiento' && <MaintenanceOrderFields bottles={bottles} />}
+        {form === 'Mantenimiento' && <MaintenanceOrderFields bottles={bottles} notice={notice} />}
         {form === 'Resultado técnico' && (
           <TechnicalResultFields ops={ops} bottles={bottles} result={result} setResult={setResult} target={target} />
         )}

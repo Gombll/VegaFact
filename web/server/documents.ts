@@ -1,6 +1,8 @@
 import { AppError, text } from './core.ts';
+import { technicalRoles } from '../lib/maintenance.ts';
 import type { Actor, Database } from './core.ts';
 import { buildPdf } from './pdf.ts';
+import { serviceOrderPdf } from './service-documents.ts';
 import type { PdfSource } from './pdf.ts';
 // Each projection joins a different source document with its client.
 // oxlint-disable-next-line typescript/no-explicit-any
@@ -10,9 +12,20 @@ export interface Storage {
   get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
   delete(key: string): Promise<unknown>;
 }
+const financialRoles = ['Administrador', 'Vendedor', 'Contador'];
+/** Without a kind: whether the actor may use documents at all; with a kind: that kind specifically. */
 export function allowDocuments(actor: Actor, kind?: string) {
-  if (kind && ['purchase', 'purchase-payment'].includes(kind) && !['Administrador', 'Contador'].includes(actor.role)) throw new AppError('Tu rol no permite acceder a documentos de compras.', 403);
-  if (!['Administrador', 'Vendedor', 'Contador'].includes(actor.role))
+  if (!kind) {
+    if (![...financialRoles, ...technicalRoles].includes(actor.role))
+      throw new AppError('Tu rol no permite acceder a documentos.', 403);
+    return;
+  }
+  if (kind === 'service-order') {
+    if (!technicalRoles.includes(actor.role)) throw new AppError('Tu rol no permite acceder a documentos técnicos.', 403);
+    return;
+  }
+  if (['purchase', 'purchase-payment'].includes(kind) && !['Administrador', 'Contador'].includes(actor.role)) throw new AppError('Tu rol no permite acceder a documentos de compras.', 403);
+  if (!financialRoles.includes(actor.role))
     throw new AppError(
       'Tu rol no permite acceder a documentos financieros.',
       403,
@@ -335,8 +348,10 @@ export async function createDocument(
       filename: prior.filename,
     };
   }
-  const { source, revision } = await documentSource(db, actor, kind, sourceId);
-  const bytes = await buildPdf(source);
+  const { bytes, revision } =
+    kind === 'service-order'
+      ? await serviceOrderPdf(db, sourceId)
+      : await documentSource(db, actor, kind, sourceId).then(async ({ source, revision }) => ({ bytes: await buildPdf(source), revision }));
   const sha = Array.from(
     new Uint8Array(
       await crypto.subtle.digest('SHA-256', bytes as BufferSource),

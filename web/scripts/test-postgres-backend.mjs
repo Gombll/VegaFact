@@ -4,7 +4,9 @@ import pg from 'pg';
 import { withCompanyDatabase, postgresSql } from '../server/postgres-database.ts';
 import { executeCommand } from '../server/commands.ts';
 import { readState, today } from '../server/core.ts';
-import { documentSource } from '../server/documents.ts';
+import { allowDocuments, documentSource } from '../server/documents.ts';
+import { serviceOrderPdf } from '../server/service-documents.ts';
+import { buildBottleLabels } from '../server/technical-pdf.ts';
 import { buildPdf } from '../server/pdf.ts';
 import { PDFDocument } from 'pdf-lib';
 
@@ -127,6 +129,14 @@ try {
   await run('backend-a','Mantenimiento',{bottle:'B-002',type:'Prueba hidrostática',technician:'Técnico',date:today()});
   await run('backend-a','Resultado técnico',{target:await pendingOrder('B-002'),result:'Rechazado',disposition:'Retirar de servicio',date:today(),testPressure:250,permanentExpansion:15,cost:20,notes:'Expansión excesiva',...checks(4,2)});
   assert.equal(await bottleState('B-002'),'Retirada de servicio');
+  // Technical report from the recorded order, and a two-page label sheet (24 labels per page).
+  const report=await context('backend-a',db=>serviceOrderPdf(db,order));
+  assert.ok((await PDFDocument.load(report.bytes)).getPageCount()>0);
+  const labels=await buildBottleLabels(Array.from({length:25},(_,i)=>({id:'OX-'+i,gas:'Oxígeno',capacity:'10 m³'})),'Backend A');
+  assert.equal((await PDFDocument.load(labels)).getPageCount(),2);
+  assert.doesNotThrow(()=>allowDocuments({role:'Técnico'},'service-order'));
+  assert.throws(()=>allowDocuments({role:'Técnico'},'sale'),/financieros/);
+  assert.throws(()=>allowDocuments({role:'Vendedor'},'service-order'),/técnicos/);
   await assert.rejects(run('backend-a','Mantenimiento',{bottle:'B-002',type:'Reparación',technician:'Técnico',date:today()}),/no está disponible/);
   // Quote conversion, cancellation with stock return and refund.
   await run('backend-a','Cotización',{client:'12345678',items:[{product:'GAS',quantity:1,price:10,discount:0}],taxRate:18});

@@ -1,4 +1,6 @@
 'use client';
+import { useRef } from 'react';
+import { ScanButton } from '../scan-button';
 import { limaDate } from '@/lib/dashboard';
 import { BillingEditor } from '../billing-editor';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -9,7 +11,8 @@ import { cash } from './shared';
 import type { HomeContext } from './use-home-context';
 
 export function HomeForm(ctx: HomeContext) {
-  const { saving, ops, bottles, clients, quotes, form, Form, target, clientRuc, setClientRuc, rucLookup, rucBusy, editingClient, renewing, available, save, field, lookupClientRuc } = ctx;
+  const { saving, ops, bottles, clients, quotes, form, Form, target, clientRuc, setClientRuc, rucLookup, rucBusy, editingClient, renewing, available, save, field, lookupClientRuc, N } = ctx;
+  const picker = useRef<HTMLFieldSetElement>(null);
   return (
     <section className="panel form-panel">
       <h2>
@@ -155,8 +158,24 @@ export function HomeForm(ctx: HomeContext) {
             </label>
             {form === 'Alquiler' ? (
               <>
-                <fieldset className="bottle-picker">
+                <fieldset className="bottle-picker" ref={picker}>
                   <legend>Botellas disponibles</legend>
+                  {available.length > 0 && (
+                    <div className="bottle-picker__scan">
+                      <ScanButton
+                        label="Escanear botella"
+                        onCode={(code) => {
+                          const input = picker.current?.querySelector<HTMLInputElement>(`input[name="bottle"][value="${CSS.escape(code)}"]`);
+                          if (!input) {
+                            N(`${code} no está disponible para alquiler.`);
+                            return;
+                          }
+                          if (!input.checked) input.closest('label')?.querySelector<HTMLElement>('[role="checkbox"]')?.click();
+                          N(`${code} seleccionada.`);
+                        }}
+                      />
+                    </div>
+                  )}
                   {available.length ? (
                     available.map((b) => (
                       <label key={b.id}>

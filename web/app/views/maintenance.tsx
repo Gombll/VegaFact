@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { inspectionAlerts, overdueText } from '@/lib/maintenance';
+import { DocumentActions } from '../document-actions';
 import { Rows, today } from './shared';
 import type { ViewContext } from './shared';
 
@@ -10,7 +11,7 @@ const dueLabel = (days: number) =>
   days < 0 ? `Vencida hace ${-days} ${days === -1 ? 'día' : 'días'}` : days === 0 ? 'Vence hoy' : `En ${days} ${days === 1 ? 'día' : 'días'}`;
 
 export function MaintenanceView(ctx: ViewContext) {
-  const { ops, bottles, saving, can, open, filtered } = ctx;
+  const { ops, bottles, saving, can, open, filtered, documents, reload, notice } = ctx;
   const alerts = inspectionAlerts(bottles, today, 30);
   const newOrder = (
     <Button disabled={saving || !can('Mantenimiento')} onClick={() => open('Mantenimiento')}>
@@ -79,7 +80,7 @@ export function MaintenanceView(ctx: ViewContext) {
             {newOrder}
           </div>
           <Rows
-            heads={['Orden', 'Botella', 'Trabajo', 'Técnico / fecha', 'Estado', 'Resultado']}
+            heads={['Orden', 'Botella', 'Trabajo', 'Técnico / fecha', 'Estado', 'Resultado', 'PDF']}
             rows={filtered(ops.orders).map((x) => {
               const failed = (x.checks ?? []).filter((c) => c.result === 'No conforme').map((c) => c.item);
               return [
@@ -112,6 +113,14 @@ export function MaintenanceView(ctx: ViewContext) {
                     {failed.length > 0 && <small>No conforme: {failed.join('; ')}</small>}
                   </div>
                 ),
+                <DocumentActions
+                  key="pdf"
+                  kind="service-order"
+                  sourceId={x.id}
+                  documents={documents}
+                  onSaved={reload}
+                  onError={notice}
+                />,
               ];
             })}
           />
