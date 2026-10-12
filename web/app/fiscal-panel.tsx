@@ -1,6 +1,6 @@
 'use client';
-import { useId, useState } from 'react';
-import { FileBadge, Hash } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { FileBadge, Hash, KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
@@ -128,6 +128,45 @@ export function FiscalSeries({ state, command, saving, notice }: { state: Snapsh
         {state.fiscalSeries.map((s) => <TableRow key={s.id}><TableCell>{typeName(s.type)}</TableCell><TableCell>{s.series}</TableCell><TableCell>{s.next}{used(s) ? <small> · con comprobantes</small> : null}</TableCell><TableCell>{s.active ? 'Activa' : 'Inactiva'}</TableCell><TableCell><Button size="sm" variant="outline" disabled={saving} onClick={() => { void run({ target: s.id, next: s.next, active: !s.active }); }}>{s.active ? 'Desactivar' : 'Activar'}</Button></TableCell></TableRow>)}
         {!state.fiscalSeries.length && <TableRow><TableCell colSpan={5}>Sin series configuradas.</TableCell></TableRow>}
       </TableBody></Table>
+    </section>
+  );
+}
+
+type FiscalStatus = { mode: string; credentialsConfigured: boolean; canSubmit: boolean; productionEnabled: boolean };
+
+/** Beta signing certificate for the issuer. ApiFact validates and stores it encrypted; VegaFact keeps no copy. */
+export function FiscalCredentials({ notice }: { notice: (s: string) => void }) {
+  const [status, setStatus] = useState<FiscalStatus | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const id = useId();
+  useEffect(() => {
+    let live = true;
+    call({ action: 'status' }).then((r) => { if (live) setStatus(r as unknown as FiscalStatus); }, (e: unknown) => { if (live) setError(e instanceof Error ? e.message : 'No se pudo consultar ApiFact.'); });
+    return () => { live = false; };
+  }, []);
+  const submit = async (form: HTMLFormElement) => {
+    const data = new FormData(form), read = (name: string) => (data.get(name) as File | null)?.text() ?? Promise.resolve('');
+    setBusy(true); setError('');
+    try {
+      const result = await call({ action: 'credentials', certificate: await read('certificate'), privateKey: await read('privateKey') });
+      notice(`Certificado cargado${typeof result.expiresAt === 'string' ? `; vence el ${result.expiresAt}` : ''}.`);
+      form.reset(); setStatus((await call({ action: 'status' })) as unknown as FiscalStatus);
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo cargar el certificado.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className="panel operation-panel"><header className="operation-panel-heading"><KeyRound aria-hidden="true" /><div><h2>Certificado de firma (SUNAT beta)</h2><p>ApiFact firma los comprobantes con este certificado y lo guarda cifrado. En beta se usa el usuario público MODDATOS; las credenciales de producción aún no se aceptan.</p></div></header>
+      {error && <p role="alert" className="rental-charge-error">{error}</p>}
+      {status && <p className="info-note">
+        Modo de ApiFact: <strong>{status.mode === 'beta' ? 'SUNAT beta' : status.mode === 'disabled' ? 'envíos deshabilitados' : status.mode}</strong> ·
+        Certificado: <strong>{status.credentialsConfigured ? 'cargado' : 'sin cargar'}</strong> ·
+        {status.canSubmit ? ' Listo para enviar facturas a SUNAT beta.' : ' Todavía no se pueden enviar comprobantes.'}
+      </p>}
+      <form className="record-form" onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget); }}>
+        <label htmlFor={id + '-cert'}>Certificado (.pem, .crt)<Input id={id + '-cert'} name="certificate" type="file" accept=".pem,.crt,.cer" required disabled={busy} /></label>
+        <label htmlFor={id + '-key'}>Clave privada (.pem, .key)<Input id={id + '-key'} name="privateKey" type="file" accept=".pem,.key" required disabled={busy} /></label>
+        <p className="info-note">Si tu certificado está en .pfx o .p12, conviértelo a PEM (certificado y clave por separado) con tu proveedor o tu contador. Debe ser RSA de 2048 bits o más y estar vigente.</p>
+        <div className="form-actions"><Button type="submit" disabled={busy}>{busy ? 'Validando…' : status?.credentialsConfigured ? 'Reemplazar certificado' : 'Cargar certificado'}</Button></div>
+      </form>
     </section>
   );
 }

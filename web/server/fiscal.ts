@@ -205,3 +205,40 @@ export async function fiscalFile(db: Database, actor: Actor, id: string, kind: s
   const bytes = result.bytes ?? new TextEncoder().encode(JSON.stringify(result.body));
   return { bytes, type: result.type || 'application/octet-stream', filename: `${doc.series}-${doc.number}-${kind}${unsigned ? '-sin-firma' : ''}${kind === 'xml' ? '.xml' : '.zip'}` };
 }
+
+/** What the linked ApiFact issuer can do now: mode, beta credentials and certificate expiry. */
+export async function fiscalStatus(db: Database, actor: Actor) {
+  if (!fiscalRoles.includes(actor.role)) throw new AppError('Tu rol no permite ver la configuración fiscal.', 403);
+  const result = await issuerRequest('/v1/issuer/capabilities', { db });
+  if (!result.ok || !result.body) throw new AppError(errorMessage(result.body, `ApiFact no respondió su configuración (${result.status}).`), 502);
+  const b = result.body;
+  return {
+    mode: typeof b.mode === 'string' ? b.mode : 'desconocido',
+    credentialsConfigured: b.credentialsConfigured === true,
+    canSubmit: b.canAttemptBetaSubmission === true,
+    productionEnabled: b.productionEnabled === true,
+    unsupported: Array.isArray(b.unsupported) ? b.unsupported.filter((u): u is string => typeof u === 'string') : [],
+  };
+}
+
+const pem = (value: unknown, label: string, kind: RegExp) => {
+  if (typeof value !== 'string' || value.length < 100 || value.length > 16000 || !kind.test(value))
+    throw new AppError(`${label}: sube el archivo en formato PEM.`);
+  return value.trim() + '\n';
+};
+
+/**
+ * Sends the beta signing certificate to ApiFact, which validates and encrypts it. VegaFact keeps no copy.
+ * SUNAT beta always uses the public MODDATOS user; production credentials are not accepted yet.
+ */
+export async function setFiscalCredentials(db: Database, actor: Actor, input: Record<string, unknown>) {
+  if (actor.role !== 'Administrador') throw new AppError('Solo un administrador puede cargar el certificado.', 403);
+  const body = {
+    solUser: 'MODDATOS', solPassword: 'MODDATOS',
+    certificatePem: pem(input.certificate, 'Certificado', /-----BEGIN CERTIFICATE-----/),
+    privateKeyPem: pem(input.privateKey, 'Clave privada', /-----BEGIN (RSA )?PRIVATE KEY-----/),
+  };
+  const result = await issuerRequest('/v1/issuer/credentials', { db, method: 'PUT', body });
+  if (!result.ok || !result.body) throw new AppError(errorMessage(result.body, `ApiFact no aceptó el certificado (${result.status}).`), result.status === 400 ? 422 : 502);
+  return { configured: true, expiresAt: typeof result.body.expiresAt === 'string' ? result.body.expiresAt.slice(0, 10) : null };
+}

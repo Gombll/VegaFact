@@ -12,9 +12,13 @@ import { PDFDocument } from 'pdf-lib';
 import { crc32, deflateSync } from 'node:zlib';
 import { createEvidence } from '../server/evidence.ts';
 import { buildReport } from '../server/reports.ts';
-import { previewFiscal, issueFiscal, followFiscal, fiscalFile } from '../server/fiscal.ts';
+import { previewFiscal, issueFiscal, followFiscal, fiscalFile, fiscalStatus, setFiscalCredentials } from '../server/fiscal.ts';
 import { createServer } from 'node:http';
-import { createCipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, generateKeyPairSync, randomBytes } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 
 const database=process.env.VEGA_PG_TEST_DATABASE;
 if (!/^vegafact_test_[a-f0-9]{32}$/.test(database||'')) throw new Error('Only an isolated test database is allowed.');
@@ -339,6 +343,7 @@ try {
   const remoteDocs=new Map(), keys=new Map(); let dropNext=false;
   const r2=(n)=>Math.round(n*100+Number.EPSILON*100)/100;
   const totalsOf=(body)=>{ let subtotal=0,tax=0; for(const l of body.lines){ const base=r2(r2(Number(l.quantity)*Number(l.unitValue))-Number(l.discount||0)); subtotal+=base; tax+=l.taxCategory==='10'?r2(base*0.18):0; } return {subtotal:subtotal.toFixed(2),tax:r2(tax).toFixed(2),total:r2(subtotal+tax).toFixed(2)}; };
+  let certified=false;
   const mock=createServer(async(req,res)=>{
     const send=(status,body,type='application/json')=>{ res.writeHead(status,{'content-type':type}); res.end(type==='application/json'?JSON.stringify(body):body); };
     if(req.headers['x-api-key']!==apiKey) return send(401,{message:'Unauthorized'});
@@ -359,6 +364,8 @@ try {
       if(dropNext){ dropNext=false; return req.socket.destroy(); }
       return send(201,created);
     }
+    if(req.method==='GET'&&url.pathname==='/v1/issuer/capabilities') return send(200,{mode:'beta',productionEnabled:false,credentialsConfigured:certified,canAttemptBetaSubmission:certified,unsupported:['production']});
+    if(req.method==='PUT'&&url.pathname==='/v1/issuer/credentials'){ if(body.solUser!=='MODDATOS'||!body.certificatePem.includes('BEGIN CERTIFICATE')) return send(400,{message:'Certificado o clave privada inválidos'}); certified=true; return send(200,{configured:true,environment:'beta',expiresAt:'2027-01-01T00:00:00.000Z'}); }
     if(doc){ const d=remoteDocs.get(doc[1]); if(!d) return send(404,{message:'Not found'});
       if(doc[2]==='/submit'&&body?.confirmBeta!==true) return send(400,{statusCode:400,code:'VALIDATION_ERROR',errors:[{field:'confirmBeta',message:'Invalid input: expected true'}]});
       if(doc[2]==='/submit'){ d.status='BETA_ACCEPTED'; d.response={code:'0',description:'La Factura ha sido aceptada'}; return send(200,d); }
@@ -393,6 +400,19 @@ try {
     await assert.rejects(fiscal(issueFiscal,{sale:invoiceSale}),/ya tiene un comprobante/);
     await assert.rejects(run('backend-a','Anular venta',{sale:invoiceSale,reason:'x',stock:'sin-retorno'}),/anulación electrónica/);
     await assert.rejects(run('backend-a','Serie fiscal',{target:st.fiscalSeries.find(x=>x.series==='F001').id,next:5}),/ya no puede cambiar/);
+    // Beta certificate: validated by ApiFact, never stored by VegaFact.
+    assert.equal((await context('backend-a',(db,actor)=>fiscalStatus(db,actor))).credentialsConfigured,false);
+    await assert.rejects(fiscal(setFiscalCredentials,{certificate:'x',privateKey:'y'}),/formato PEM/);
+    const certDir=mkdtempSync(join(tmpdir(),'vf-cert-'));
+    try { execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','30','-subj','/CN=VegaFact Test','-keyout',join(certDir,'key.pem'),'-out',join(certDir,'cert.pem')],{stdio:'ignore'}); } catch { console.log('openssl unavailable: certificate upload not exercised'); }
+    if(existsSync(join(certDir,'cert.pem'))){
+      const saved=await fiscal(setFiscalCredentials,{certificate:readFileSync(join(certDir,'cert.pem'),'utf8'),privateKey:readFileSync(join(certDir,'key.pem'),'utf8')});
+      assert.equal(saved.configured,true); assert.match(saved.expiresAt,/^\d{4}-\d{2}-\d{2}$/);
+      assert.equal((await context('backend-a',(db,actor)=>fiscalStatus(db,actor))).credentialsConfigured,true);
+      // A certificate that does not match its key is refused by ApiFact with a readable reason.
+      if(e2e) await assert.rejects(fiscal(setFiscalCredentials,{certificate:readFileSync(join(certDir,'cert.pem'),'utf8'),privateKey:generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({type:'pkcs8',format:'pem'})}),/no coincidentes/);
+    }
+    rmSync(certDir,{recursive:true,force:true});
     if(!e2e){
     const sent=await context('backend-a',(db,actor)=>followFiscal(db,actor,{document:issued.id},'submit'));
     assert.equal(sent.status,'BETA_ACCEPTED');

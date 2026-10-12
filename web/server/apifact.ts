@@ -121,7 +121,7 @@ export async function issuerConnection(db: Database = database()) {
  * Calls ApiFact as the active company's issuer. Network failures throw; HTTP errors are returned
  * so callers can interpret validation, conflict and idempotency responses.
  */
-export async function issuerRequest(path: string, options: { method?: 'GET' | 'POST'; body?: unknown; idempotencyKey?: string; timeout?: number; db?: Database } = {}) {
+export async function issuerRequest(path: string, options: { method?: 'GET' | 'POST' | 'PUT'; body?: unknown; idempotencyKey?: string; timeout?: number; db?: Database } = {}) {
   const { base, apiKey } = await issuerConnection(options.db);
   let response: Response;
   try {
