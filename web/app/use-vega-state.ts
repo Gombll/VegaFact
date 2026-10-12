@@ -18,8 +18,12 @@ export type Snapshot = {
   warehouseStock: { warehouse: string; product: string; quantity: number }[];
   transfers: { id: string; origin: string; destination: string; product: string; quantity: number; date: string; note: string; actor: string }[];
   suppliers: { id: string; doc: string; name: string; contact: string; address: string; email: string }[];
-  purchases: { id: string; supplierId: string; supplier: string; reference: string; date: string; due: string; state: string; note: string; cancelReason: string | null; subtotal: number; tax: number; total: number; paid: number }[];
-  purchaseLines: { id: string; purchase: string; product: string; description: string; quantity: number; price: number; total: number }[];
+  purchases: { id: string; supplierId: string; supplier: string; reference: string; date: string; due: string; state: string; note: string; cancelReason: string | null; subtotal: number; tax: number; total: number; paid: number; returned: number; refunded: number; orderId: string | null }[];
+  purchaseLines: { id: string; purchase: string; product: string; description: string; quantity: number; price: number; total: number; orderLine: string | null; returned: number }[];
+  purchaseOrders: { id: string; supplierId: string; supplier: string; date: string; expected: string; state: string; note: string; closeReason: string }[];
+  purchaseOrderLines: { id: string; order: string; product: string; description: string; quantity: number; price: number; received: number }[];
+  purchaseReturns: { id: string; purchase: string; date: string; reason: string; total: number; actor: string }[];
+  supplierRefunds: { id: string; purchase: string; amount: number; date: string; method: string; reference: string }[];
   purchasePayments: { id: string; purchase: string; amount: number; date: string; method: string; reference: string }[];
   guaranteeTransactions: {
     id: string;
@@ -116,7 +120,7 @@ const empty: Snapshot = {
   evidence: [],
   drivers: [], routes: [], routeStops: [], vehicles: [], incidents: [],
   warehouses: [], warehouseStock: [], transfers: [],
-  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [],
+  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [], purchaseOrders: [], purchaseOrderLines: [], purchaseReturns: [], supplierRefunds: [],
   guaranteeTransactions: [],
   penaltyCharges: [],
   cashSessions: [],

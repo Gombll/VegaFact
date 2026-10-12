@@ -72,7 +72,19 @@ export async function documentSource(
       title = record.state === 'Anulada' ? 'Compra ANULADA' : 'Registro de compra';
       subtotal = record.subtotal_cents / 100; tax = record.tax_cents / 100; total = record.total_cents / 100;
       rows = (await db.prepare('SELECT description,quantity,price_cents/100.0 AS price,0 AS discount,total_cents/100.0 AS total FROM purchase_line WHERE purchase_id=? ORDER BY rowid').bind(id).all<PdfSource['rows'][number]>()).results;
-      notes = ['Comprobante del proveedor: ' + record.reference, 'Vencimiento: ' + record.due_date, record.note || '', record.cancel_reason ? 'Anulación: ' + record.cancel_reason : '', 'Registro interno. No sustituye el comprobante emitido por el proveedor.'].filter(Boolean);
+      const returns = (await db.prepare('SELECT id,date,reason,total_cents FROM purchase_return WHERE purchase_id=? ORDER BY rowid').bind(id).all<Row>()).results;
+      const refunds = (await db.prepare('SELECT date,amount_cents,method FROM supplier_refund WHERE purchase_id=? ORDER BY rowid').bind(id).all<Row>()).results;
+      notes = [
+        'Comprobante del proveedor: ' + record.reference,
+        record.order_id ? 'Recepción de la orden de compra ' + record.order_id : '',
+        'Vencimiento: ' + record.due_date,
+        record.note || '',
+        record.cancel_reason ? 'Anulación: ' + record.cancel_reason : '',
+        ...returns.map((r) => `Devolución ${r.id} del ${r.date}: S/ ${(r.total_cents / 100).toFixed(2)} (incluye su parte de impuesto) · ${r.reason}`),
+        ...refunds.map((r) => `Reembolso del proveedor del ${r.date}: S/ ${(r.amount_cents / 100).toFixed(2)} · ${r.method}`),
+        returns.length ? `Total después de devoluciones: S/ ${((record.total_cents - returns.reduce((n, r) => n + Number(r.total_cents), 0)) / 100).toFixed(2)}` : '',
+        'Registro interno. No sustituye el comprobante emitido por el proveedor.',
+      ].filter(Boolean);
     } else {
       title = 'Constancia de pago a proveedor'; total = subtotal = record.amount_cents / 100;
       rows = [{ description: 'Pago de compra ' + record.purchase_id + ' · ' + record.invoice, quantity: 1, price: total, discount: 0, total }];

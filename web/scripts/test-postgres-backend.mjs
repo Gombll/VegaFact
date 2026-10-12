@@ -225,6 +225,47 @@ try {
   await run('backend-a','Vehículo',{target:vehicleId,description:'Furgón',capacity:2,active:false});
   await assert.rejects(run('backend-a','Ruta de reparto',{driver:driverId,vehicle:vehicleId,date:plus(3),deliveries:[d2]}),/vehículo activo/);
   assert.equal((await snapshot('backend-b')).vehicles.length,0);
+  // Purchasing: order received in parts, cancelled reception, closing, returns with tax share and refunds.
+  const stockOf=async()=>(await snapshot('backend-a')).ops.products.find(x=>x.id==='GAS').stock;
+  await run('backend-a','Orden de compra',{supplier,date:today(),expected:plus(5),lines:[{product:'GAS',quantity:10,price:9}],note:'Reposición'});
+  st=await snapshot('backend-a');
+  const orderId=st.purchaseOrders[0].id, orderLine=st.purchaseOrderLines.find(l=>l.order===orderId).id;
+  assert.equal(st.purchaseOrders[0].state,'Abierta');
+  const receive=(reference,quantity,tax=0)=>run('backend-a','Compra',{supplier,order:orderId,reference,date:today(),due:plus(30),tax,lines:[{product:'GAS',orderLine,quantity,price:9}]});
+  const stockBefore2=await stockOf();
+  await receive('G001-1',4,6.48);
+  assert.equal((await snapshot('backend-a')).purchaseOrders[0].state,'Parcial');
+  await assert.rejects(receive('G001-2',7),/pendiente/);
+  await run('backend-a','Compra',{supplier,order:orderId,reference:'G001-3',date:today(),due:plus(30),tax:0,lines:[{product:'GAS',orderLine,quantity:6,price:9.5}]});
+  st=await snapshot('backend-a');
+  assert.equal(st.purchaseOrders[0].state,'Recibida');
+  assert.equal(await stockOf(),stockBefore2+10);
+  await assert.rejects(run('backend-a','Anular orden',{order:orderId,reason:'x'}),/sin recepciones/);
+  const second=st.purchases.find(x=>x.reference==='G001-3').id;
+  await run('backend-a','Anular compra',{purchase:second,reason:'Error de digitación',returned:true});
+  assert.equal((await snapshot('backend-a')).purchaseOrders[0].state,'Parcial');
+  await run('backend-a','Cerrar orden',{order:orderId,reason:'El proveedor no tiene más stock'});
+  assert.equal((await snapshot('backend-a')).purchaseOrders[0].state,'Cerrada');
+  await assert.rejects(receive('G001-4',1),/no admite recepciones/);
+  // Pay in full, return 1 of 4 units: the credit includes its tax share and can be refunded once.
+  const first=(await snapshot('backend-a')).purchases.find(x=>x.reference==='G001-1');
+  assert.equal(first.total,42.48);
+  await run('backend-a','Pago a proveedor',{purchase:first.id,amount:42.48,date:today(),method:'Transferencia',reference:'OP-1'});
+  const firstLine=(await snapshot('backend-a')).purchaseLines.find(l=>l.purchase===first.id).id;
+  const stockBeforeReturn=await stockOf();
+  await run('backend-a','Devolución a proveedor',{purchase:first.id,date:today(),reason:'Cilindro con válvula dañada',lines:[{line:firstLine,quantity:1}]});
+  st=await snapshot('backend-a');
+  assert.equal(st.purchases.find(x=>x.id===first.id).returned,10.62);
+  assert.equal(await stockOf(),stockBeforeReturn-1);
+  await assert.rejects(run('backend-a','Devolución a proveedor',{purchase:first.id,date:today(),reason:'x',lines:[{line:firstLine,quantity:4}]}),/supera lo recibido/);
+  await assert.rejects(run('backend-a','Pago a proveedor',{purchase:first.id,amount:1,date:today(),method:'Transferencia',reference:'OP-2'}),/saldo/);
+  await assert.rejects(run('backend-a','Reembolso de proveedor',{purchase:first.id,amount:10.63,date:today(),method:'Transferencia',reference:'NC-1'}),/saldo a favor/);
+  await run('backend-a','Reembolso de proveedor',{purchase:first.id,amount:10.62,date:today(),method:'Transferencia',reference:'NC-1'});
+  await assert.rejects(run('backend-a','Reembolso de proveedor',{purchase:first.id,amount:0.01,date:today(),method:'Transferencia',reference:'NC-2'}),/saldo a favor/);
+  assert.equal((await snapshot('backend-a')).purchases.find(x=>x.id===first.id).refunded,10.62);
+  await assert.rejects(run('backend-a','Anular compra',{purchase:first.id,reason:'x',returned:true}),/pagos/);
+  await assert.rejects(admin.query('DELETE FROM vega.purchase_return'),/purchase_history_immutable/);
+  assert.equal((await snapshot('backend-b')).purchaseOrders.length,0);
   // Pool reuse must never retain the previous tenant context.
   const connection=await runtime.connect();
   try { assert.equal((await connection.query('SELECT count(*) AS n FROM vega.sale')).rows[0].n,'0'); }
