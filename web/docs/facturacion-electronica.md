@@ -5,8 +5,8 @@ VegaFact emite facturas y boletas electrónicas a través de ApiFact, **en el en
 ## Preparación
 
 1. **Conexión con ApiFact** en el servidor (`APIFACT_BASE_URL`, `APIFACT_ADMIN_KEY`, `APIFACT_ENCRYPTION_KEY`) y el **emisor vinculado** a la empresa desde `/platform`. Ver `apifact-integracion.md`.
-2. **Certificado y credenciales beta del emisor** cargados en ApiFact. VegaFact todavía no tiene esa pantalla.
-3. **Series** en **Configuración → Series de comprobantes electrónicos**: una serie F (facturas, por ejemplo F001) y una serie B (boletas, por ejemplo B001). Si ya emitías con otro sistema, el *siguiente número* continúa el último usado. Después de emitir ya no puede cambiar. Una serie se puede desactivar.
+2. **Certificado de firma beta** en **Configuración → Integraciones → Certificado de firma**, solo para Administrador. El certificado y la clave privada se suben en PEM. ApiFact los valida (RSA de 2048 bits o más, vigentes y que coincidan) y los guarda cifrados; VegaFact no guarda copia. En beta se usa el usuario público MODDATOS. La misma pantalla muestra el modo de ApiFact y si ya se puede enviar.
+3. **Series** en **Configuración → Integraciones → Series de comprobantes electrónicos**: una serie F (facturas, por ejemplo F001) y una serie B (boletas, por ejemplo B001). Si ya emitías con otro sistema, el *siguiente número* continúa el último usado. Después de emitir ya no puede cambiar. Una serie se puede desactivar.
 4. **Tratamiento del IGV** de cada producto en Inventario: gravado (18 %), exonerado o inafecto. Por defecto es gravado. Confírmalo con tu contador. Las partidas sin producto (períodos de alquiler, penalidades, conceptos libres) se emiten como servicio gravado.
 
 No confundas la serie de los documentos internos de VegaFact (los números de venta, como `F001-00000012`) con la serie fiscal (`F001-100`). Son numeraciones distintas.
@@ -36,12 +36,16 @@ Una venta con comprobante electrónico ya no se puede anular como documento inte
 | En resumen diario | Boleta agrupada en un resumen. |
 
 - **Enviar a SUNAT** solo aplica a facturas. ApiFact debe tener `SUNAT_MODE=beta` y las credenciales del emisor; si no, el mensaje lo indica.
-- Las **boletas** se informan con el resumen diario, pendiente en VegaFact.
+- Las **boletas** se informan con el **resumen diario** (ver abajo).
 - **XML** descarga el XML firmado. Antes del envío descarga el XML sin firmar, marcado como tal. **CDR** descarga la constancia de SUNAT cuando existe.
+
+## Resumen diario de boletas
+
+Debajo de la lista de comprobantes aparecen las fechas con boletas sin informar. **Crear resumen** agrupa todas las boletas pendientes de esa fecha (hasta 500) en un resumen de ApiFact (código RC-AAAAMMDD-n) y las marca "En resumen diario". Si la respuesta se pierde, el reintento devuelve el mismo resumen, porque las mismas boletas producen la misma clave de idempotencia. **Enviar a SUNAT** lo envía y SUNAT devuelve un ticket. **Consultar estado** pregunta por ese ticket; cuando SUNAT responde, el resultado (aceptado, observado o rechazado en beta) se copia a cada boleta del resumen. Lo que cubre un resumen no se puede cambiar ni borrar.
 
 ## Pendiente de esta etapa
 
-Pantalla de certificado y credenciales del emisor, resumen diario de boletas, notas de crédito y débito, comunicaciones de baja, guías de remisión, representación impresa con QR, cola de reintentos y conciliación automática, y emisión en producción.
+Notas de crédito y débito, comunicaciones de baja, guías de remisión, representación impresa con QR, cola de reintentos y conciliación automática, y emisión en producción.
 
 ## Pruebas
 
@@ -52,10 +56,11 @@ Contra un ApiFact simulado con sus reglas:
 - serie no editable tras emitir;
 - diferencia de IGV que bloquea sin consumir número;
 - respuesta perdida recuperada sin duplicar;
-- boleta derivada al resumen;
+- boleta derivada al resumen, resumen idempotente, envío con ticket y resultado copiado a las boletas;
+- carga del certificado (rechazo de archivos que no son PEM);
 - permisos, inmutabilidad y aislamiento entre empresas.
 
-**Contra el ApiFact real** en modo local (`APIFACT_E2E_URL` y `APIFACT_E2E_ADMIN_KEY` en `npm run test:postgres`): alta de emisor, factura y boleta creadas, diferencia de IGV detectada con la previsualización real, mensaje claro con envío deshabilitado y descarga del XML sin firmar. Esa prueba encontró tres diferencias de contrato que el simulador no tenía, ya corregidas:
+**Contra el ApiFact real** en modo local (`APIFACT_E2E_URL` y `APIFACT_E2E_ADMIN_KEY` en `npm run test:postgres`): alta de emisor, factura y boleta creadas, diferencia de IGV detectada con la previsualización real, mensaje claro con envío deshabilitado, descarga del XML sin firmar y carga de un certificado de prueba generado con openssl (ApiFact lo acepta y rechaza una clave que no le corresponde). Esa prueba encontró tres diferencias de contrato que el simulador no tenía, ya corregidas:
 
 - la previsualización de integración rechaza totales distintos en lugar de devolver los suyos;
 - el envío exige `confirmBeta: true`;
