@@ -9,7 +9,7 @@ const role='auth_test_'+randomUUID().replaceAll('-',''),password=randomUUID().re
 let runtime;
 try{
  await admin.query('TRUNCATE vega.company_registry,vega.account CASCADE');
- await admin.query(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${password}'; GRANT USAGE ON SCHEMA vega TO ${role}; GRANT EXECUTE ON FUNCTION vega.auth_service(text,jsonb),vega.auth_rate(text,integer),vega.create_company(jsonb),vega.platform_service(text,jsonb),vega.platform_invitation(text,jsonb),vega.platform_apifact(text,jsonb) TO ${role}`);
+ await admin.query(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${password}'; GRANT USAGE ON SCHEMA vega TO ${role}; GRANT EXECUTE ON FUNCTION vega.auth_service(text,jsonb),vega.auth_rate(text,integer),vega.password_reset_service(text,jsonb),vega.create_company(jsonb),vega.platform_service(text,jsonb),vega.platform_invitation(text,jsonb),vega.platform_apifact(text,jsonb) TO ${role}`);
  process.env.DATABASE_URL=`postgresql://${role}:${password}@${process.env.PGHOST}:${process.env.PGPORT}/${database}`;
  const {access}=await import('../server/postgres-auth.ts');
  const {createCompany}=await import('../server/companies.ts');
@@ -126,6 +126,29 @@ try{
  assert.ok(await access({action:'login',email:'owner@example.invalid',password:updated},from('192.0.2.8')));
  // The client-supplied part of X-Forwarded-For is ignored: only the proxy's last entry counts.
  assert.ok(await access({action:'login',email:'owner@example.invalid',password:updated},new Headers({'x-forwarded-for':'192.0.2.7, 192.0.2.9'})));
+ // Password recovery by email: same answer for unknown addresses, one-time links, sessions revoked.
+ await admin.query('DELETE FROM vega.auth_attempt'); // a new minute for the rate limits above
+ const {requestPasswordReset,completePasswordReset}=await import('../server/password-reset.ts');
+ const {setMailSender}=await import('../server/mail.ts');
+ await assert.rejects(requestPasswordReset({email:'owner@example.invalid'},from('198.18.0.1'),'https://vegafact.example'),/no está disponible/);
+ const mails=[];setMailSender(async(m)=>{mails.push(m);});
+ assert.deepEqual(await requestPasswordReset({email:'nobody@example.invalid'},from('198.18.0.1'),'https://vegafact.example'),{ok:true});
+ const liveSession=await access({action:'login',email:'owner@example.invalid',password:updated},from('198.18.0.2'));
+ assert.deepEqual(await requestPasswordReset({email:'OWNER@example.invalid'},from('198.18.0.1'),'https://vegafact.example'),{ok:true});
+ await new Promise(r=>setTimeout(r,50));
+ assert.equal(mails.length,1); assert.equal(mails[0].to,'owner@example.invalid');
+ const link=mails[0].text.match(/https:\/\/vegafact\.example\/\?reset=([a-f0-9]{64})/); assert.ok(link,'reset link in the mail');
+ await assert.rejects(completePasswordReset({token:'0'.repeat(64),password:'Recuperada-segura-123'},from('198.18.0.3')),/no es válido/);
+ await assert.rejects(completePasswordReset({token:link[1],password:'corta'},from('198.18.0.3')),/12 a 128/);
+ assert.deepEqual(await completePasswordReset({token:link[1],password:'Recuperada-segura-123'},from('198.18.0.3')),{ok:true});
+ await assert.rejects(completePasswordReset({token:link[1],password:'Otra-clave-segura-123'},from('198.18.0.3')),/ya se usó/);
+ assert.deepEqual(await authService('session',{token:tokenHash(new Headers({cookie:'vega_session='+liveSession}))}),{});
+ await assert.rejects(access({action:'login',email:'owner@example.invalid',password:updated},from('198.18.0.4')),/incorrectos/);
+ assert.ok(await access({action:'login',email:'owner@example.invalid',password:'Recuperada-segura-123'},from('198.18.0.5')));
+ // Three links per account and hour; further requests answer the same but send nothing.
+ await admin.query('DELETE FROM vega.auth_attempt');
+ for(let i=0;i<3;i++) await requestPasswordReset({email:'owner@example.invalid'},from('198.18.1.'+i),'https://vegafact.example').catch(()=>{});
+ await new Promise(r=>setTimeout(r,50)); assert.equal(mails.length,3); setMailSender(null);
  const {sessionCookie}=await import('../server/local-auth.ts');assert.match(sessionCookie('abc'),/; Secure$/);
  delete process.env.VEGA_DEPLOYMENT; delete process.env.VEGA_TRUST_PROXY; assert.doesNotMatch(sessionCookie('abc'),/Secure/);
  await assert.rejects(runtime.query('SELECT * FROM vega.auth_credential'),/permission denied/);

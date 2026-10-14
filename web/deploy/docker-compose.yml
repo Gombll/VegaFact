@@ -45,6 +45,8 @@ services:
       APIFACT_ADMIN_KEY: ${APIFACT_ADMIN_KEY:-}
       APIFACT_ENCRYPTION_KEY: ${APIFACT_ENCRYPTION_KEY:-}
       APIFACT_INTERNAL_HOST: ${APIFACT_INTERNAL_HOST:-}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     volumes:
       - documents:/app/data/documents
     depends_on:

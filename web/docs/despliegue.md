@@ -96,6 +96,7 @@ Si se usa un servicio administrado (RDS, Cloud SQL, Neon, etc.):
 | `VEGA_TRUST_PROXY=1` | La IP del cliente es la última entrada de `X-Forwarded-For` (la que agrega Caddy). Se usa para los límites de inicio de sesión. |
 | `DATABASE_URL` | Conexión con el rol restringido. |
 | `VEGA_DOCUMENTS_PATH` | Carpeta de PDF, firmas y fotos (`/app/data/documents`, en un volumen). |
+| `SMTP_URL`, `MAIL_FROM` | Correo saliente para recuperar la contraseña (`smtps://usuario:clave@servidor:465`). Sin ellos, la opción avisa que se pida el cambio al administrador. |
 | `APIFACT_*` | Facturación electrónica; ver `apifact-integracion.md`. `APIFACT_INTERNAL_HOST` permite `http://` solo hacia ese host de la red interna. |
 
 ## Seguridad incluida
@@ -105,6 +106,10 @@ Si se usa un servicio administrado (RDS, Cloud SQL, Neon, etc.):
 - La aplicación no se publica directamente: solo Caddy expone los puertos 80 y 443.
 - Cabeceras de seguridad en Caddy: HSTS, `nosniff`, `DENY` para marcos y sin cabecera `Server`.
 - `GET /api/health` responde si la base está accesible; no requiere sesión ni devuelve datos.
+
+## Recuperar la contraseña
+
+En el inicio de sesión, **¿Olvidaste tu contraseña?** pide el correo y envía un enlace de un solo uso que vence en 30 minutos. La respuesta es la misma exista o no la cuenta, y el envío se hace en segundo plano, para que tampoco el tiempo de respuesta lo revele. Se envían como máximo tres enlaces por cuenta y hora. Al abrir el enlace, el token sale de inmediato de la barra de direcciones. Al guardar la contraseña nueva se cierran todas las sesiones de esa cuenta. En la base solo se guarda el hash del token, y el rol de la aplicación no puede leer esa tabla.
 
 ## Verificado y pendiente
 
@@ -123,7 +128,7 @@ Verificado en esta etapa:
 
 Pendiente:
 
-- correo (SMTP) para invitaciones y recuperación de contraseña;
+- enviar las invitaciones por correo (hoy se copia el enlace);
 - almacenamiento de documentos en un bucket S3;
 - copia automática de los respaldos fuera del servidor;
 - registros estructurados y alertas;

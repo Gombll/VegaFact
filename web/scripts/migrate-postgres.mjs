@@ -22,5 +22,5 @@ try{
  const role=config.runtimeUser;
  await client.query(`GRANT USAGE ON SCHEMA vega TO ${role}; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA vega TO ${role}; GRANT USAGE ON ALL SEQUENCES IN SCHEMA vega TO ${role}; GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA vega TO ${role};
  REVOKE INSERT,UPDATE,DELETE ON vega.account,vega.company_registry,vega.company_membership,vega.fiscal_profile FROM ${role};
- REVOKE ALL ON vega.auth_credential,vega.auth_session,vega.auth_attempt,vega.auth_event,vega.platform_owner,vega.platform_customer,vega.platform_invite,vega.apifact_connection FROM ${role};`);
+ REVOKE ALL ON vega.auth_credential,vega.auth_session,vega.auth_attempt,vega.auth_event,vega.platform_owner,vega.platform_customer,vega.platform_invite,vega.apifact_connection,vega.password_reset FROM ${role};`);
 }finally{await client.end();}
