@@ -87,7 +87,7 @@ export function SettingsView(ctx: ViewContext) {
           <Rows
             heads={['Integración', 'Estado']}
             rows={[
-              ['Inicio de sesión', process.env.NEXT_PUBLIC_VEGA_LOCAL === '1' ? 'Correo y contraseña · sesión local' : 'ChatGPT · identidad verificada'],
+              ['Inicio de sesión', process.env.NEXT_PUBLIC_VEGA_LOCAL === '1' ? (process.env.NEXT_PUBLIC_VEGA_CLOUD === '1' ? 'Correo y contraseña · servidor en la nube' : 'Correo y contraseña · sesión local') : 'ChatGPT · identidad verificada'],
               ['Envío de correo', 'Servicio por configurar'],
               [
                 'Documentos PDF',

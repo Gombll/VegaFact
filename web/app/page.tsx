@@ -32,6 +32,9 @@ import { ClientsView } from './home/clients';
 import { RentalsView } from './home/rentals';
 import { SalesView } from './home/sales';
 
+/** Built for the cloud: same sign-in, different wording. */
+const cloud = process.env.NEXT_PUBLIC_VEGA_CLOUD === '1';
+
 /** One line under each page title saying what the page is for. */
 const pageSubtitles: Record<string, string> = {
   Resumen: 'Operación actual · Datos guardados en tu empresa',
@@ -93,16 +96,13 @@ export default function Home() {
             href="/signin-with-chatgpt?return_to=/"
             target="_top"
           >
-            {localMode ? 'Entrar en este equipo' : 'Continuar con ChatGPT'}
+            {localMode ? (cloud ? 'Entrar' : 'Entrar en este equipo') : 'Continuar con ChatGPT'}
           </a>
         ) : (
           <Button onClick={() => void reload()}>Reintentar conexión</Button>
         )}
         {localMode && (
-          <p>
-            Acceso local de este equipo. Los registros y PDF se guardan en esta
-            PC.
-          </p>
+          <p>{cloud ? 'Acceso con tu correo y contraseña. Los registros y PDF se guardan en el servidor de tu empresa.' : 'Acceso local de este equipo. Los registros y PDF se guardan en esta PC.'}</p>
         )}
       </main>
     );
@@ -408,7 +408,7 @@ export default function Home() {
             <span>
               <i className="live-dot" />{' '}
               {localMode
-                ? 'En este equipo · Datos guardados'
+                ? (cloud ? 'En el servidor · Datos guardados' : 'En este equipo · Datos guardados')
                 : 'Datos guardados'}
             </span>
           </footer>

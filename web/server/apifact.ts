@@ -7,16 +7,25 @@ type IssuerProfile = { ruc: string; legalName: string; tradeName: string; addres
 type ProfileResult = { profile: IssuerProfile; issuerId: string | null };
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
+/**
+ * ApiFact's base URL: HTTPS, loopback, or plain HTTP to the one private host named in
+ * APIFACT_INTERNAL_HOST (for example the ApiFact container on the same Docker network).
+ */
+function baseUrl() {
+  let url: URL;
+  try { url = new URL(process.env.APIFACT_BASE_URL || ''); } catch { throw new AppError('La URL de ApiFact es inválida.', 503); }
+  const internal = process.env.APIFACT_INTERNAL_HOST;
+  if (url.username || url.password || url.search || url.hash || url.pathname !== '/' ||
+      !(url.protocol === 'https:' || (url.protocol === 'http:' && (['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || (!!internal && url.hostname === internal)))))
+    throw new AppError('La URL de ApiFact debe usar HTTPS, localhost o el host interno configurado.', 503);
+  return url;
+}
+
 function settings() {
-  const raw = process.env.APIFACT_BASE_URL;
   const adminKey = process.env.APIFACT_ADMIN_KEY;
   const encryptionKey = process.env.APIFACT_ENCRYPTION_KEY;
-  if (!raw || !adminKey || !encryptionKey) throw new AppError('Configura la conexión privada con ApiFact en el servidor.', 503);
-  let url: URL;
-  try { url = new URL(raw); } catch { throw new AppError('La URL de ApiFact es inválida.', 503); }
-  if (url.username || url.password || url.search || url.hash || url.pathname !== '/' ||
-      !(url.protocol === 'https:' || (url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))))
-    throw new AppError('La URL de ApiFact debe usar HTTPS o localhost.', 503);
+  if (!process.env.APIFACT_BASE_URL || !adminKey || !encryptionKey) throw new AppError('Configura la conexión privada con ApiFact en el servidor.', 503);
+  const url = baseUrl();
   if (adminKey.length < 32) throw new AppError('La clave administrativa de ApiFact debe tener al menos 32 caracteres.', 503);
   if (!/^[a-f0-9]{64}$/i.test(encryptionKey)) throw new AppError('La clave de cifrado de ApiFact debe tener 32 bytes en hexadecimal.', 503);
   return { url, adminKey, encryptionKey: Buffer.from(encryptionKey, 'hex') };
@@ -96,13 +105,9 @@ export async function issuerConnection(db: Database = database()) {
   const linked = await db.prepare('SELECT issuer_id, encrypted_key FROM vega.apifact_lookup_access()').first<{ issuer_id?: unknown; encrypted_key?: unknown }>();
   if (!linked || typeof linked.encrypted_key !== 'string' || typeof linked.issuer_id !== 'string')
     throw new AppError('Esta empresa todavía no tiene un emisor ApiFact vinculado.', 503);
-  const raw = process.env.APIFACT_BASE_URL;
   const encryptionKey = process.env.APIFACT_ENCRYPTION_KEY;
-  let base: URL;
-  try { base = new URL(raw || ''); } catch { throw new AppError('La conexión con ApiFact no está configurada.', 503); }
-  if (base.username || base.password || base.search || base.hash || base.pathname !== '/' ||
-      !(base.protocol === 'https:' || (base.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname))))
-    throw new AppError('La URL de ApiFact debe usar HTTPS o localhost.', 503);
+  if (!process.env.APIFACT_BASE_URL) throw new AppError('La conexión con ApiFact no está configurada.', 503);
+  const base = baseUrl();
   if (!encryptionKey || !/^[a-f0-9]{64}$/i.test(encryptionKey))
     throw new AppError('La clave de cifrado de ApiFact no está configurada.', 503);
   const parts = linked.encrypted_key.split(':');

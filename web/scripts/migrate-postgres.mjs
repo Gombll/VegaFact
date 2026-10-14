@@ -2,8 +2,12 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import pg from 'pg';
 import {ensurePostgres} from './postgres-local.mjs';
-const config=await ensurePostgres();
-const client=new pg.Client(config);await client.connect();
+// In the cloud the database is managed: MIGRATION_DATABASE_URL is the owner connection and
+// VEGA_RUNTIME_ROLE the restricted role the app uses (no superuser, no BYPASSRLS), created beforehand.
+const cloudUrl=process.env.MIGRATION_DATABASE_URL;
+if(cloudUrl&&!/^[a-z_][a-z0-9_]{0,62}$/.test(process.env.VEGA_RUNTIME_ROLE||''))throw new Error('Define VEGA_RUNTIME_ROLE con el rol de la aplicación.');
+const config=cloudUrl?{connectionString:cloudUrl,runtimeUser:process.env.VEGA_RUNTIME_ROLE}:await ensurePostgres();
+const client=new pg.Client(cloudUrl?{connectionString:cloudUrl}:config);await client.connect();
 try{
  await client.query('CREATE TABLE IF NOT EXISTS public.vega_migration(name text PRIMARY KEY,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())');
  await client.query('SELECT pg_advisory_lock(76432110)');

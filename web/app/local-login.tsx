@@ -44,7 +44,7 @@ export function LocalLogin({ reload }: { reload: () => Promise<void> }) {
       <label htmlFor={id + '-email'}>Correo<Input id={id + '-email'} name="email" type="email" maxLength={254} autoComplete="username" required disabled={busy} /></label>
       <label htmlFor={id + '-password'}>Contraseña<Input id={id + '-password'} name="password" type="password" minLength={setup ? 12 : undefined} maxLength={128} autoComplete={setup ? 'new-password' : 'current-password'} required disabled={busy} /></label>
       {setup && <label htmlFor={id + '-confirm'}>Repite la contraseña<Input id={id + '-confirm'} name="confirm" type="password" minLength={12} maxLength={128} autoComplete="new-password" required disabled={busy} /></label>}
-      <p className="info-note">{setup ? 'Usa una frase de al menos 12 caracteres y guárdala en un lugar seguro. ' : ''}Datos y documentos guardados en este equipo.</p>
+      <p className="info-note">{setup ? 'Usa una frase de al menos 12 caracteres y guárdala en un lugar seguro. ' : ''}{process.env.NEXT_PUBLIC_VEGA_CLOUD === '1' ? 'Datos y documentos guardados en el servidor de tu empresa.' : 'Datos y documentos guardados en este equipo.'}</p>
       <div className="form-actions"><Button type="submit" disabled={busy}>{busy ? 'Verificando…' : setup ? 'Crear acceso y entrar' : 'Entrar'}</Button></div>
     </form>}
   </section></div></main>;
