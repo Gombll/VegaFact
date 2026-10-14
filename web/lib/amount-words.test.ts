@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { amountInWords, integerWords } from './amount-words.ts';
 
-test('integers in Spanish words', () => {
+void test('integers in Spanish words', () => {
   const cases: [number, string][] = [
     [0, 'CERO'], [1, 'UNO'], [15, 'QUINCE'], [21, 'VEINTIUNO'], [30, 'TREINTA'], [45, 'CUARENTA Y CINCO'],
     [100, 'CIEN'], [101, 'CIENTO UNO'], [141, 'CIENTO CUARENTA Y UNO'], [500, 'QUINIENTOS'], [999, 'NOVECIENTOS NOVENTA Y NUEVE'],
@@ -14,7 +14,7 @@ test('integers in Spanish words', () => {
   assert.throws(() => integerWords(1.5));
 });
 
-test('amount legend as printed on invoices', () => {
+void test('amount legend as printed on invoices', () => {
   assert.equal(amountInWords(14160), 'CIENTO CUARENTA Y UNO CON 60/100 SOLES');
   assert.equal(amountInWords(100), 'UNO CON 00/100 SOLES');
   assert.equal(amountInWords(5), 'CERO CON 05/100 SOLES');
