@@ -104,6 +104,7 @@ export function FiscalPanel({ state, reload, notice }: { state: Snapshot; reload
           <TableCell><div className="row-actions">
             {can && d.type === '01' && d.status === 'CREATED' && <Button size="sm" disabled={!!busy} onClick={() => { void run(d.id, { action: 'submit', document: d.id }, (r) => `Envío: ${statusLabel[String(r.status)] || String(r.status)}.`); }}>{busy === d.id ? 'Enviando…' : 'Enviar a SUNAT'}</Button>}
             {can && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => { void run(d.id + '-r', { action: 'refresh', document: d.id }, (r) => `Estado: ${statusLabel[String(r.status)] || String(r.status)}.`); }}>Consultar estado</Button>}
+            <a className="evidence-link" href={`/api/fiscal/${d.id}/files/pdf`}>PDF</a>
             <a className="evidence-link" href={`/api/fiscal/${d.id}/files/xml`}>XML</a>
             {d.status.startsWith('BETA_') && <a className="evidence-link" href={`/api/fiscal/${d.id}/files/cdr`}>CDR</a>}
           </div></TableCell>

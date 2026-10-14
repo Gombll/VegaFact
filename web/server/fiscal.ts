@@ -3,6 +3,7 @@ import { AppError, date, newId, text, today } from './core.ts';
 import type { Actor, Database } from './core.ts';
 import { issuerRequest } from './apifact.ts';
 import { validRuc } from '../lib/company.ts';
+import { buildFiscalPdf } from './fiscal-pdf.ts';
 // Rows from sale, client, product and fiscal tables.
 // oxlint-disable-next-line typescript/no-explicit-any
 type Row = Record<string, any>;
@@ -192,9 +193,22 @@ export async function followFiscal(db: Database, actor: Actor, input: Record<str
 /** XML or CDR of a document, as returned by ApiFact. */
 export async function fiscalFile(db: Database, actor: Actor, id: string, kind: string) {
   if (!['Administrador', 'Contador', 'Vendedor'].includes(actor.role)) throw new AppError('Tu rol no permite descargar comprobantes electrónicos.', 403);
-  if (!['xml', 'cdr'].includes(kind)) throw new AppError('Archivo inválido.');
-  const doc = await db.prepare('SELECT apifact_id,series,number FROM fiscal_document WHERE id=?').bind(id).first<Row>();
+  if (!['xml', 'cdr', 'pdf'].includes(kind)) throw new AppError('Archivo inválido.');
+  const doc = await db.prepare('SELECT * FROM fiscal_document WHERE id=?').bind(id).first<Row>();
   if (!doc?.apifact_id) throw new AppError('Comprobante inexistente.', 404);
+  // The printed representation is built here from the issued payload; it does not need ApiFact.
+  if (kind === 'pdf') {
+    const company = await db.prepare("SELECT name,ruc,address FROM company_settings WHERE id='main'").first<Row>();
+    const payload = doc.payload as Row;
+    const bytes = await buildFiscalPdf({
+      company: { name: String(company?.name ?? ''), ruc: String(company?.ruc ?? ''), address: String(company?.address ?? '') },
+      type: doc.type, series: doc.series, number: Number(doc.number), issueDate: doc.issue_date, sale: doc.sale_id,
+      customer: payload.customer, payment: payload.payment, lines: payload.lines,
+      subtotalCents: Number(doc.subtotal_cents), taxCents: Number(doc.tax_cents), totalCents: Number(doc.total_cents),
+      status: doc.status, beta: true,
+    });
+    return { bytes, type: 'application/pdf', filename: `${doc.series}-${String(doc.number).padStart(8, '0')}.pdf` };
+  }
   let result = await issuerRequest(`/v1/documents/${doc.apifact_id}/files/${kind}`, { db });
   // Before it is sent the document is not signed yet; ApiFact still provides the unsigned XML.
   let unsigned = false;

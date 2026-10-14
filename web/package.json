@@ -13,7 +13,7 @@
     "lint": "oxlint",
     "lint:app": "oxlint app server lib scripts",
     "format": "oxfmt",
-    "test": "node --experimental-strip-types --test lib/operations.test.ts lib/rental-billing.test.ts lib/maintenance.test.ts lib/qr.test.ts lib/signature.test.ts lib/xlsx.test.ts server/postgres-context.test.ts",
+    "test": "node --experimental-strip-types --test lib/operations.test.ts lib/rental-billing.test.ts lib/maintenance.test.ts lib/qr.test.ts lib/signature.test.ts lib/xlsx.test.ts lib/amount-words.test.ts server/postgres-context.test.ts",
     "test:postgres": "node scripts/test-postgres.mjs",
     "backup:local": "node scripts/postgres-backup.mjs create",
     "restore:local": "node scripts/postgres-backup.mjs restore",

@@ -37,6 +37,7 @@ Una venta con comprobante electrónico ya no se puede anular como documento inte
 
 - **Enviar a SUNAT** solo aplica a facturas. ApiFact debe tener `SUNAT_MODE=beta` y las credenciales del emisor; si no, el mensaje lo indica.
 - Las **boletas** se informan con el **resumen diario** (ver abajo).
+- **PDF** descarga la representación impresa: datos del emisor y del cliente, partidas, operaciones gravadas, exoneradas o inafectas, IGV, total, importe en letras, cuotas si es a crédito y el **QR de SUNAT** (RUC, tipo, serie, número, IGV, total, fecha y documento del cliente). Se genera en VegaFact con lo que se emitió, sin consultar a ApiFact, y lleva la franja "SIN VALOR TRIBUTARIO" mientras se trabaje en beta.
 - **XML** descarga el XML firmado. Antes del envío descarga el XML sin firmar, marcado como tal. **CDR** descarga la constancia de SUNAT cuando existe.
 
 ## Resumen diario de boletas
@@ -45,7 +46,7 @@ Debajo de la lista de comprobantes aparecen las fechas con boletas sin informar.
 
 ## Pendiente de esta etapa
 
-Notas de crédito y débito, comunicaciones de baja, guías de remisión, representación impresa con QR, cola de reintentos y conciliación automática, y emisión en producción.
+Notas de crédito y débito, comunicaciones de baja, guías de remisión, cola de reintentos y conciliación automática, y emisión en producción.
 
 ## Pruebas
 

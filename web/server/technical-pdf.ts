@@ -13,7 +13,7 @@ const navy = rgb(0.08, 0.15, 0.25),
   fail = rgb(0.72, 0.13, 0.13);
 
 /** Draws a QR code with its 4-module quiet zone inside a `size` × `size` square whose bottom-left is (x, y). */
-function drawQr(page: PDFPage, value: string, x: number, y: number, size: number) {
+export function drawQr(page: PDFPage, value: string, x: number, y: number, size: number) {
   const matrix = qrMatrix(value);
   const modules = matrix.length + 8,
     unit = size / modules;

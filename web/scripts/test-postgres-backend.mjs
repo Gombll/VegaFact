@@ -15,7 +15,8 @@ import { buildReport } from '../server/reports.ts';
 import { previewFiscal, issueFiscal, followFiscal, fiscalFile, fiscalStatus, setFiscalCredentials, createSummary, followSummary } from '../server/fiscal.ts';
 import { createServer } from 'node:http';
 import { createCipheriv, generateKeyPairSync, randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { fiscalQr } from '../server/fiscal-pdf.ts';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -429,6 +430,15 @@ try {
     const xml=await context('backend-a',(db,actor)=>fiscalFile(db,actor,issued.id,'xml'));
     assert.equal(new TextDecoder().decode(xml.bytes),'<Invoice/>');
     assert.equal(xml.filename,'F001-100-xml.xml');
+    // Printed representation: built locally from the issued payload, with the SUNAT QR content.
+    const printed=await context('backend-a',(db,actor)=>fiscalFile(db,actor,issued.id,'pdf'));
+    assert.deepEqual([printed.type,printed.filename],['application/pdf','F001-00000100.pdf']);
+    const printedPdf=await PDFDocument.load(printed.bytes);
+    assert.equal(printedPdf.getTitle(),'FACTURA ELECTRÓNICA F001-00000100');
+    assert.equal(printedPdf.getPageCount(),1);
+    if(process.env.VF_DUMP_PDF) writeFileSync(process.env.VF_DUMP_PDF,printed.bytes);
+    const company=(await admin.query("SELECT ruc FROM vega.company_settings WHERE company_id='backend-a'")).rows[0];
+    assert.equal(fiscalQr({company:{ruc:company.ruc},type:'01',series:'F001',number:100,issueDate:today(),customer:{documentType:'6',documentNumber:'20100070970'},taxCents:360,totalCents:2360}),`${company.ruc}|01|F001|100|3.60|23.60|${today()}|6|20100070970|`);
     } else {
       assert.equal((await context('backend-a',(db,actor)=>followFiscal(db,actor,{document:issued.id},'refresh'))).status,'CREATED');
       // SUNAT_MODE=disabled: ApiFact refuses to send and the reason reaches the user.
