@@ -1,4 +1,5 @@
 import { AppError, authenticate } from '@/server/core';
+import { sameOrigin } from '@/server/deployment';
 import { database, withRequest } from '@/server/db';
 import { createSummary, fiscalStatus, followFiscal, followSummary, issueFiscal, previewFiscal, setFiscalCredentials } from '@/server/fiscal';
 
@@ -8,7 +9,7 @@ export const dynamic = 'force-dynamic';
  * certificate through ApiFact. */
 async function handlePOST(request: Request) {
   try {
-    if (request.headers.get('origin') !== new URL(request.url).origin || request.headers.get('sec-fetch-site') === 'cross-site')
+    if (!sameOrigin(request))
       throw new AppError('Origen no autorizado.', 403);
     if (!request.headers.get('content-type')?.startsWith('application/json')) throw new AppError('JSON requerido.', 415);
     const raw = await request.text();

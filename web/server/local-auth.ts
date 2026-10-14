@@ -1,8 +1,10 @@
 import { pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AppError } from './core.ts';
+import { cloudDeployment } from './deployment.ts';
 
 const lifetime = 12 * 60 * 60 * 1000;
-export const sessionCookie = (token: string) => `vega_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${token ? lifetime / 1000 : 0}`;
+// Over HTTPS in the cloud the cookie is also Secure, so it never travels over plain HTTP.
+export const sessionCookie = (token: string) => `vega_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${token ? lifetime / 1000 : 0}${cloudDeployment() ? '; Secure' : ''}`;
 export function passwordHash(value: unknown) {
   if (typeof value !== 'string' || value.length < 12 || value.length > 128) throw new AppError('Usa una contraseña de 12 a 128 caracteres.');
   const salt = randomBytes(16).toString('hex');

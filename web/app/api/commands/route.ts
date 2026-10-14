@@ -1,14 +1,11 @@
 import { AppError, authenticate } from '@/server/core';
+import { sameOrigin } from '@/server/deployment';
 import { executeCommand } from '@/server/commands';
 import { database, withRequest } from '@/server/db';
 export const dynamic = 'force-dynamic';
 async function handlePOST(request: Request) {
   try {
-    const origin = request.headers.get('origin');
-    if (
-      origin !== new URL(request.url).origin ||
-      request.headers.get('sec-fetch-site') === 'cross-site'
-    )
+    if (!sameOrigin(request))
       throw new AppError('Origen de solicitud no autorizado.', 403);
     if (!request.headers.get('content-type')?.startsWith('application/json'))
       throw new AppError('Se requiere JSON.', 415);

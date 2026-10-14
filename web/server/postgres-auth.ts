@@ -1,12 +1,19 @@
 import { createHash,randomBytes } from 'node:crypto';
 import { AppError,text } from './core.ts';
-import { authService,tokenHash } from './db.ts';
+import { authService,rateAllowed,tokenHash } from './db.ts';
+import { clientAddress } from './deployment.ts';
 import { passwordHash,passwordMatches } from './local-auth.ts';
 export async function access(input:Record<string,unknown>,headers:Headers):Promise<string|null> {
   const token=tokenHash(headers);
   if(input.action==='logout') {await authService('logout',{token});return '';}
   if(input.action==='switch') {const result=await authService('switch',{token,company:text(input.company,'Empresa',100)});if(!result.ok) throw new AppError('Sin acceso a la empresa.',403);return null;}
-  if(!(await authService('rate')).allowed) throw new AppError('Demasiados intentos. Espera un minuto.',429);
+  // Per-minute limits: per client address, per account (or session for password changes) and a
+  // global ceiling, so one client cannot lock everybody else out.
+  const target=input.action==='password'?token:typeof input.email==='string'?input.email.toLowerCase():'';
+  const allowed=await rateAllowed('address',clientAddress(headers),20)
+    && await rateAllowed(input.action==='password'?'session':'account',target||'none',8)
+    && await rateAllowed('all','all',300);
+  if(!allowed) throw new AppError('Demasiados intentos. Espera un minuto.',429);
   if(input.action==='password') {
     const current=await authService('password-hash',{token});
     if(!passwordMatches(input.currentPassword,typeof current.hash==='string'?current.hash:null)) throw new AppError('Tu contraseña actual no es correcta.',401);

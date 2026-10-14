@@ -1,4 +1,5 @@
 import { documentStorage } from '@/server/file-storage';
+import { sameOrigin } from '@/server/deployment';
 import { AppError, authenticate } from '@/server/core';
 import { database, withRequest } from '@/server/db';
 import { createEvidence } from '@/server/evidence';
@@ -6,7 +7,7 @@ import { createEvidence } from '@/server/evidence';
 export const dynamic = 'force-dynamic';
 async function handlePOST(request: Request) {
   try {
-    if (request.headers.get('origin') !== new URL(request.url).origin || request.headers.get('sec-fetch-site') === 'cross-site') throw new AppError('Origen no autorizado.', 403);
+    if (!sameOrigin(request)) throw new AppError('Origen no autorizado.', 403);
     const db = database(), actor = await authenticate(db, request.headers);
     if (!request.headers.get('content-type')?.startsWith('application/json')) throw new AppError('JSON requerido.', 415);
     const reader = request.body?.getReader(); if (!reader) throw new AppError('Solicitud vacía.');

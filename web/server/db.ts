@@ -22,6 +22,11 @@ export async function authService(action:string,data:Record<string,unknown>={}) 
     throw error;
   }
 }
+/** One sign-in attempt against a per-minute bucket; false once the bucket is over its maximum. */
+export async function rateAllowed(kind:string,key:string,maximum:number) {
+  const bucket=kind+':'+createHash('sha256').update(key).digest('hex');
+  return (await pool().query('SELECT vega.auth_rate($1,$2) AS ok',[bucket,maximum])).rows[0].ok===true;
+}
 export function tokenHash(headers:Headers) {
   const token=headers.get('cookie')?.split(';').map(s=>s.trim()).find(s=>s.startsWith('vega_session='))?.slice(13)||'';
   return /^[a-f0-9]{64}$/.test(token)?createHash('sha256').update(token).digest('hex'):'';

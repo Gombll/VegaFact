@@ -9,7 +9,7 @@ const role='auth_test_'+randomUUID().replaceAll('-',''),password=randomUUID().re
 let runtime;
 try{
  await admin.query('TRUNCATE vega.company_registry,vega.account CASCADE');
- await admin.query(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${password}'; GRANT USAGE ON SCHEMA vega TO ${role}; GRANT EXECUTE ON FUNCTION vega.auth_service(text,jsonb),vega.create_company(jsonb),vega.platform_service(text,jsonb),vega.platform_invitation(text,jsonb),vega.platform_apifact(text,jsonb) TO ${role}`);
+ await admin.query(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${password}'; GRANT USAGE ON SCHEMA vega TO ${role}; GRANT EXECUTE ON FUNCTION vega.auth_service(text,jsonb),vega.auth_rate(text,integer),vega.create_company(jsonb),vega.platform_service(text,jsonb),vega.platform_invitation(text,jsonb),vega.platform_apifact(text,jsonb) TO ${role}`);
  process.env.DATABASE_URL=`postgresql://${role}:${password}@${process.env.PGHOST}:${process.env.PGPORT}/${database}`;
  const {access}=await import('../server/postgres-auth.ts');
  const {createCompany}=await import('../server/companies.ts');
@@ -115,6 +115,19 @@ try{
  const next=await access({action:'login',email:'owner@example.invalid',password:updated},new Headers());assert.ok(next);
  const nextHeaders=new Headers({cookie:'vega_session='+next});await access({action:'logout'},nextHeaders);
  assert.deepEqual(await authService('session',{token:tokenHash(nextHeaders)}),{});
+ // Rate limits per address and per account: one client or one account cannot lock out the rest.
+ Object.assign(process.env,{VEGA_DEPLOYMENT:'cloud',VEGA_TRUST_PROXY:'1'});
+ const from=(ip)=>new Headers({'x-forwarded-for':'203.0.113.9, '+ip});
+ for(let i=0;i<8;i++) await assert.rejects(access({action:'login',email:'victim@example.invalid',password:'x'},from('198.51.100.'+i)),/incorrectos/);
+ await assert.rejects(access({action:'login',email:'victim@example.invalid',password:'x'},from('198.51.100.99')),/Demasiados intentos/);
+ assert.ok(await access({action:'login',email:'owner@example.invalid',password:updated},from('198.51.100.50')));
+ for(let i=0;i<20;i++) await access({action:'login',email:'other'+i+'@example.invalid',password:'x'},from('192.0.2.7')).catch(()=>{});
+ await assert.rejects(access({action:'login',email:'owner@example.invalid',password:updated},from('192.0.2.7')),/Demasiados intentos/);
+ assert.ok(await access({action:'login',email:'owner@example.invalid',password:updated},from('192.0.2.8')));
+ // The client-supplied part of X-Forwarded-For is ignored: only the proxy's last entry counts.
+ assert.ok(await access({action:'login',email:'owner@example.invalid',password:updated},new Headers({'x-forwarded-for':'192.0.2.7, 192.0.2.9'})));
+ const {sessionCookie}=await import('../server/local-auth.ts');assert.match(sessionCookie('abc'),/; Secure$/);
+ delete process.env.VEGA_DEPLOYMENT; delete process.env.VEGA_TRUST_PROXY; assert.doesNotMatch(sessionCookie('abc'),/Secure/);
  await assert.rejects(runtime.query('SELECT * FROM vega.auth_credential'),/permission denied/);
  await assert.rejects(runtime.query('SELECT * FROM vega.platform_owner'),/permission denied/);
  await assert.rejects(runtime.query('SELECT * FROM vega.apifact_connection'),/permission denied/);

@@ -1,5 +1,5 @@
 import { AppError } from '@/server/core';
-import { assertLocalRequest } from '@/server/local-request';
+import { assertAppRequest } from '@/server/deployment';
 import { apiFactConfigured, provisionIssuer } from '@/server/apifact';
 import { platformService } from '@/server/platform';
 
@@ -11,7 +11,7 @@ function failure(error: unknown) {
 }
 export async function GET(request: Request) {
   try {
-    assertLocalRequest(request);
+    assertAppRequest(request);
     const status = await platformService('status', request.headers) as { owner?: boolean };
     if (!status.owner) throw new AppError('Esta operación es exclusiva del propietario.', 403);
     return Response.json({ configured: apiFactConfigured() }, { headers: responseHeaders });
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
 }
 export async function POST(request: Request) {
   try {
-    assertLocalRequest(request, true);
+    assertAppRequest(request, true);
     if (!request.headers.get('content-type')?.startsWith('application/json')) throw new AppError('Se requiere JSON.', 415);
     const raw = await request.text();
     if (raw.length > 2000) throw new AppError('Solicitud demasiado grande.', 413);

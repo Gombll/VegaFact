@@ -1,5 +1,5 @@
 import { AppError } from '@/server/core';
-import { assertLocalRequest } from '@/server/local-request';
+import { assertAppRequest } from '@/server/deployment';
 import { invitation } from '@/server/platform';
 
 export const dynamic = 'force-dynamic';
@@ -10,13 +10,13 @@ function failure(error: unknown) {
 }
 export async function GET(request: Request) {
   try {
-    assertLocalRequest(request);
+    assertAppRequest(request);
     return Response.json(await invitation('inspect', new URL(request.url).searchParams.get('token') ?? ''), { headers: responseHeaders });
   } catch (error) { return failure(error); }
 }
 export async function POST(request: Request) {
   try {
-    assertLocalRequest(request, true);
+    assertAppRequest(request, true);
     if (!request.headers.get('content-type')?.startsWith('application/json')) throw new AppError('Se requiere JSON.', 415);
     const raw = await request.text(); if (raw.length > 1000) throw new AppError('Solicitud demasiado grande.', 413);
     let data: Record<string, unknown>;

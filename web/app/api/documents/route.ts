@@ -1,4 +1,5 @@
 import { documentStorage } from '@/server/file-storage';
+import { sameOrigin } from '@/server/deployment';
 import { AppError, authenticate } from '@/server/core';
 import { database, withRequest } from '@/server/db';
 import { createDocument } from '@/server/documents';
@@ -6,7 +7,7 @@ import { createDocument } from '@/server/documents';
 export const dynamic = 'force-dynamic';
 async function handlePOST(request: Request) {
   try {
-    if (request.headers.get('origin') !== new URL(request.url).origin)
+    if (!sameOrigin(request))
       throw new AppError('Origen no autorizado.', 403);
     if (!request.headers.get('content-type')?.startsWith('application/json'))
       throw new AppError('JSON requerido.', 415);
