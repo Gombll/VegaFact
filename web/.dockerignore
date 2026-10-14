@@ -1,0 +1,10 @@
+node_modules
+dist
+data
+backups
+tmp
+.env*
+!deploy/.env.example
+*.log
+.vinext
+coverage

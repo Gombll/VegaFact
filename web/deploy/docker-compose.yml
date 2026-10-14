@@ -1,0 +1,94 @@
+# VegaFact on one cloud server: PostgreSQL, one-shot migrations, the app, HTTPS and daily backups.
+# Usage (from web/deploy):  cp .env.example .env  # fill it in
+#                           docker compose up -d --build
+name: vegafact
+
+services:
+  db:
+    image: postgres:18.0-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vegafact_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}
+      POSTGRES_DB: vegafact
+      VEGA_RUNTIME_PASSWORD: ${VEGA_RUNTIME_PASSWORD:?define VEGA_RUNTIME_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql
+      # Runs once, on an empty volume: creates the restricted role the app connects with.
+      - ./init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vegafact_owner -d vegafact"]
+      interval: 10s
+      retries: 10
+
+  # Applies pending migrations with the owner role, then exits. The app never holds owner credentials.
+  migrate:
+    build: ..
+    image: vegafact:latest
+    command: ["node", "scripts/migrate-postgres.mjs"]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://vegafact_owner:${POSTGRES_PASSWORD}@db:5432/vegafact
+      VEGA_RUNTIME_ROLE: vegafact_app
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    image: vegafact:latest
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://vegafact_app:${VEGA_RUNTIME_PASSWORD}@db:5432/vegafact
+      APP_ORIGIN: https://${VEGA_DOMAIN:?define VEGA_DOMAIN}
+      VEGA_TRUST_PROXY: "1"
+      APIFACT_BASE_URL: ${APIFACT_BASE_URL:-}
+      APIFACT_ADMIN_KEY: ${APIFACT_ADMIN_KEY:-}
+      APIFACT_ENCRYPTION_KEY: ${APIFACT_ENCRYPTION_KEY:-}
+      APIFACT_INTERNAL_HOST: ${APIFACT_INTERNAL_HOST:-}
+    volumes:
+      - documents:/app/data/documents
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # Not published: only Caddy reaches it on the internal network.
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2.10.0
+    restart: unless-stopped
+    environment:
+      VEGA_DOMAIN: ${VEGA_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+  # Daily database dump and documents archive, keeping the last BACKUP_KEEP_DAYS days.
+  # Copy the backups volume off the server too (see docs/despliegue.md).
+  backup:
+    image: postgres:18.0-bookworm
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - backups:/backups
+      - documents:/documents:ro
+      - ./backup.sh:/backup.sh:ro
+    entrypoint: ["sh", "/backup.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db:
+  documents:
+  backups:
+  caddy_data:
+  caddy_config:

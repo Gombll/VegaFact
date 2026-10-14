@@ -73,3 +73,6 @@ complete-forms.mjs
 /data/
 /.impeccable/
 !/.env.example
+
+# Deployment template (no secrets)
+!deploy/.env.example
