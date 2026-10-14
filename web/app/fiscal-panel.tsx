@@ -50,6 +50,19 @@ export function FiscalPanel({ state, reload, notice }: { state: Snapshot; reload
   // Receipts not yet in a summary, by issue date.
   const pendingDays = [...state.fiscalDocuments.filter((d) => d.type === '03' && d.status === 'CREATED')
     .reduce((m, d) => m.set(d.date, (m.get(d.date) ?? 0) + 1), new Map<string, number>())].sort(([a], [b]) => a.localeCompare(b));
+  // Results SUNAT has not settled yet are checked again every minute while this screen is open.
+  // Only queries: nothing is ever resent automatically.
+  const unsettled: Record<string, string>[] = [
+    ...state.fiscalDocuments.filter((d) => ['SENDING', 'UNKNOWN'].includes(d.status)).map((d) => ({ action: 'refresh', document: d.id })),
+    ...state.fiscalSummaries.filter((s) => s.ticket && ['PENDING', 'CHECKING', 'UNKNOWN'].includes(s.status)).map((s) => ({ action: 'summary-refresh', summary: s.id })),
+  ];
+  const unsettledKey = JSON.stringify(unsettled);
+  useEffect(() => {
+    const checks = JSON.parse(unsettledKey) as Record<string, string>[];
+    if (!can || !checks.length) return;
+    const timer = setInterval(() => { void Promise.allSettled(checks.map((body) => call(body))).then(() => reload()); }, 60000);
+    return () => clearInterval(timer);
+  }, [unsettledKey, can, reload]);
   const run = async (key: string, body: Record<string, unknown>, done: (r: Record<string, unknown>) => string) => {
     setBusy(key); setError('');
     try { const result = await call(body); notice(done(result)); await reload(); return result; }
@@ -74,6 +87,7 @@ export function FiscalPanel({ state, reload, notice }: { state: Snapshot; reload
   return (
     <section className="panel operation-panel"><header className="operation-panel-heading"><FileBadge aria-hidden="true" /><div><h2>Comprobantes electrónicos (SUNAT beta)</h2><p>Factura para clientes con RUC y boleta para clientes con DNI, emitidas por ApiFact en el entorno de pruebas de SUNAT. No tienen validez tributaria hasta habilitar producción.</p></div></header>
       {error && <p role="alert" className="rental-charge-error">{error}</p>}
+      {can && unsettled.length > 0 && <p className="info-note" aria-live="polite">{unsettled.length === 1 ? 'Hay 1 resultado pendiente de SUNAT' : `Hay ${unsettled.length} resultados pendientes de SUNAT`}; se consulta solo cada minuto mientras esta pantalla esté abierta.</p>}
       {!state.apiFactReady && <p className="info-note">El servidor no tiene configurada la conexión con ApiFact. Consulta docs/apifact-integracion.md.</p>}
       {can && state.apiFactReady && <>
         {!state.fiscalSeries.some((s) => s.active) && <p className="info-note">Configura las series fiscales (F001, B001…) en Configuración antes de emitir.</p>}

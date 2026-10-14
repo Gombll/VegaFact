@@ -35,6 +35,7 @@ Una venta con comprobante electrónico ya no se puede anular como documento inte
 | Rechazado por SUNAT (beta) | Revisa el mensaje; la venta necesita corrección. |
 | En resumen diario | Boleta agrupada en un resumen. |
 
+- Los resultados pendientes o inciertos (facturas "Enviando" o "Resultado incierto" y resúmenes con ticket en proceso) se **consultan solos cada minuto** mientras la pantalla de Ventas está abierta. Solo se consulta: nada se reenvía automáticamente.
 - **Enviar a SUNAT** solo aplica a facturas. ApiFact debe tener `SUNAT_MODE=beta` y las credenciales del emisor; si no, el mensaje lo indica.
 - Las **boletas** se informan con el **resumen diario** (ver abajo).
 - **PDF** descarga la representación impresa: datos del emisor y del cliente, partidas, operaciones gravadas, exoneradas o inafectas, IGV, total, importe en letras, cuotas si es a crédito y el **QR de SUNAT** (RUC, tipo, serie, número, IGV, total, fecha y documento del cliente). Se genera en VegaFact con lo que se emitió, sin consultar a ApiFact, y lleva la franja "SIN VALOR TRIBUTARIO" mientras se trabaje en beta.
@@ -46,7 +47,7 @@ Debajo de la lista de comprobantes aparecen las fechas con boletas sin informar.
 
 ## Pendiente de esta etapa
 
-Notas de crédito y débito, comunicaciones de baja, guías de remisión, cola de reintentos y conciliación automática, y emisión en producción.
+Notas de crédito y débito, comunicaciones de baja, guías de remisión, conciliación programada en el servidor (sin pantalla abierta), y emisión en producción.
 
 ## Pruebas
 
