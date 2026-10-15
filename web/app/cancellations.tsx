@@ -72,14 +72,6 @@ export function Cancellations({
   }
   return (
     <div className="cancellation-workspace">
-      <div className="section-heading">
-        <div>
-          <h2>Anulaciones y reembolsos</h2>
-          <p>
-            Corrige documentos internos y controla las devoluciones de dinero.
-          </p>
-        </div>
-      </div>
       {error && (
         <p role="alert" className="rental-charge-error">
           {error}

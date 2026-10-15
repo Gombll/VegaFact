@@ -40,7 +40,8 @@ export function CompanySwitcher({ name, warehouse }: { name: string; warehouse: 
         <small>{warehouse}</small>
       </div>
     </div>
-    {session?.platformOwner && <Link className="company-create-link" href="/platform"><ExternalLink size={14} /> Gestionar clientes SaaS</Link>}
+    {/* No prefetch: the platform console is a separate page and vinext's prefetch setup fails here. */}
+    {session?.platformOwner && <Link className="company-create-link" href="/platform" prefetch={false}><ExternalLink size={14} /> Gestionar clientes SaaS</Link>}
     {error && <p className="company-switcher__error" role="alert">{error}</p>}
   </>;
 }

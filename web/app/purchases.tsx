@@ -2,6 +2,7 @@
 import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { limaDate } from '@/lib/dashboard';
 import { safeCsv } from '@/lib/operations';
@@ -78,9 +79,12 @@ export function Purchases({ state, command, saving, reload, notice }: { state: S
 
   return <>
     <section className="panel simple-panel"><h2>Compras y cuentas por pagar</h2><p>Por pagar: <strong>{money(debt)}</strong> · Vencido: <strong>{money(overdue)}</strong>{credit > 0.005 && <> · Saldo a favor por cobrar a proveedores: <strong>{money(credit)}</strong></>}</p><p>Las órdenes de compra se reciben en una o varias entregas; cada recepción ingresa existencias al almacén principal y genera su deuda.</p>
-      <div className="form-actions">{['Compras', 'Órdenes', 'Nueva compra', 'Proveedores', 'Precios'].map((name) => <Button key={name} variant={tab === name ? 'default' : 'outline'} onClick={() => { setTab(name); setError(''); if (name === 'Nueva compra' && !receiving) setLines([]); }} aria-pressed={tab === name}>{name}</Button>)}<Button variant="outline" onClick={csv} disabled={!pending.length}>Exportar cuentas por pagar</Button></div>
+      <div className="form-actions"><Button variant="outline" onClick={csv} disabled={!pending.length}>Exportar cuentas por pagar</Button><Button onClick={() => { setTab('Nueva compra'); setError(''); if (!receiving) setLines([]); }}>Nueva compra</Button></div>
       {error && <p role="alert" className="rental-charge-error">{error}</p>}
     </section>
+    <Tabs value={tab} onValueChange={(value) => { setTab(String(value)); setError(''); }}>
+      <TabsList>{['Compras', 'Órdenes', 'Proveedores', 'Precios'].map((name) => <TabsTrigger key={name} value={name}>{name}</TabsTrigger>)}</TabsList>
+    </Tabs>
 
     {tab === 'Proveedores' && <>
       <section className="panel form-panel"><h2>{supplier ? 'Editar proveedor' : 'Nuevo proveedor'}</h2>

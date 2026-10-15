@@ -211,7 +211,8 @@ export default function Home() {
                 {pageSubtitles[page] ?? 'Gestiona tu operación'}
               </p>
             </div>
-            <div className="heading-actions">
+            {/* While a form is open, its own buttons are the only actions. */}
+            {!form && <div className="heading-actions">
               {[
                 'Resumen',
                 'Clientes',
@@ -267,7 +268,7 @@ export default function Home() {
                   {action.toLowerCase()}
                 </Button>
               )}
-            </div>
+            </div>}
           </div>
           {tabs.length > 1 && !form && (
             <nav className="page-tabs" aria-label={`Secciones de ${area!.label}`}>
@@ -374,6 +375,7 @@ export default function Home() {
                   actions={state.actions}
                   clientAddresses={state.clientAddresses}
                   apiFactReady={state.apiFactReady}
+                  evidence={<DeliveryEvidence state={state} reload={reload} notice={N} />}
                   guarantees={<GuaranteeSettlement state={state} command={command} saving={saving} reload={reload} notice={N} />}
                   fiscal={<>
                     {can('Serie fiscal') && <FiscalSeries state={state} command={command} saving={saving} notice={N} />}
@@ -381,7 +383,6 @@ export default function Home() {
                   </>}
                 />
               )}
-              {page === 'Entregas' && <DeliveryEvidence state={state} reload={reload} notice={N} />}
             </>
           )}
           <footer className="page-footer">

@@ -6,13 +6,14 @@ import { money, Rows } from './shared';
 import type { ViewContext } from './shared';
 
 export function DeliveriesView(ctx: ViewContext) {
-  const { page, ops, rentals, saving, can, open, filtered, run } = ctx;
+  const { page, ops, rentals, saving, can, open, filtered, run, evidence } = ctx;
   return (
     <Tabs defaultValue={page === 'Entregas' ? 'entregas' : 'devoluciones'}>
       <TabsList>
         <TabsTrigger value="entregas">Entregas</TabsTrigger>
-        <TabsTrigger value="devoluciones">Devoluciones</TabsTrigger>
-        <TabsTrigger value="registro">Recepciones</TabsTrigger>
+        {evidence && <TabsTrigger value="constancias">Constancias de entrega</TabsTrigger>}
+        <TabsTrigger value="devoluciones">Por devolver</TabsTrigger>
+        <TabsTrigger value="registro">Devoluciones recibidas</TabsTrigger>
       </TabsList>
       <TabsContent value="entregas">
         <section className="panel">
@@ -120,6 +121,7 @@ export function DeliveriesView(ctx: ViewContext) {
           />
         </section>
       </TabsContent>
+      {evidence && <TabsContent value="constancias">{evidence}</TabsContent>}
     </Tabs>
   );
 }

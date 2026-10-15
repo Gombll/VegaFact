@@ -677,3 +677,10 @@ option { color: var(--vf-ink); background: var(--vf-surface); }
   .vega-sidebar [data-slot='sidebar-group-label'] { height: 26px; }
   .vega-sidebar .company-switcher { padding: 8px 10px; }
 }
+
+/* Forms use the room they need: billing lines fit on one row without crowding. */
+.form-panel { max-width: 960px; }
+
+/* Actions inside table rows look alike everywhere: compact, with a visible edge. */
+.panel td [data-slot='button'] { min-height: 32px; height: auto; padding: 4px 10px; font-size: 12px; }
+.panel td [data-slot='button'][data-variant='ghost'] { border: 1px solid var(--vf-border-strong); }

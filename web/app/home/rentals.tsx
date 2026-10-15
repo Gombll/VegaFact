@@ -15,9 +15,7 @@ export function RentalsView(ctx: HomeContext) {
           'Botella',
           'Devolución prevista',
           'Estado',
-          '',
-          'Contrato PDF',
-          'Renovación',
+          'Acciones',
         ]}
         rows={rentals
           .filter(
@@ -40,45 +38,24 @@ export function RentalsView(ctx: HomeContext) {
             </button>,
             r.end,
             <Badge key="cell-35695" s={r.state} />,
-            r.state === 'Devuelto' ? (
-              'Recibida para inspección'
-            ) : (
-              <Button
-                key="cell-35876"
-                variant="outline"
-                onClick={() => {
-                  go('Devoluciones');
-                  Q(r.bottle);
-                }}
-              >
-                Registrar devolución
-              </Button>
-            ),
-            ['Administrador', 'Vendedor', 'Contador'].includes(
-              state.user.role,
-            ) ? (
-              <DocumentActions
-                key="cell-36414"
-                kind="rental"
-                sourceId={r.id}
-                documents={state.documents}
-                onSaved={reload}
-                onError={N}
-              />
-            ) : null,
-            can('Renovar') &&
-            !['Devuelto', 'Cancelado'].includes(r.state) ? (
-              <Button
-                key="cell-36862"
-                variant="outline"
-                onClick={() => {
-                  setTarget(r.id);
-                  Form('Renovar');
-                }}
-              >
-                Renovar
-              </Button>
-            ) : null,
+            // One actions column: return, contract PDF and renewal.
+            <div key="actions" className="row-actions">
+              {r.state === 'Devuelto' ? (
+                <small>Recibida para inspección</small>
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => { go('Devoluciones'); Q(r.bottle); }}>
+                  Registrar devolución
+                </Button>
+              )}
+              {['Administrador', 'Vendedor', 'Contador'].includes(state.user.role) && (
+                <DocumentActions kind="rental" sourceId={r.id} documents={state.documents} onSaved={reload} onError={N} />
+              )}
+              {can('Renovar') && !['Devuelto', 'Cancelado'].includes(r.state) && (
+                <Button size="sm" variant="outline" onClick={() => { setTarget(r.id); Form('Renovar'); }}>
+                  Renovar
+                </Button>
+              )}
+            </div>,
           ])}
       />
       <div className="table-footer">

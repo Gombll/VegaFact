@@ -44,6 +44,8 @@ export type Props = {
   fiscal?: ReactNode;
   /** Penalties and guarantee settlement, shown in Cobros → Garantías. */
   guarantees?: ReactNode;
+  /** Proof of delivery (receiver, photo, signature), shown in Entregas → Constancias. */
+  evidence?: ReactNode;
   apiFactReady?: boolean;
 };
 /** Page state and actions owned by ExtendedViews and shared by every view. */

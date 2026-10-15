@@ -1,7 +1,6 @@
 'use client';
 import { useId, useState } from 'react';
 import { balance } from '@/lib/operations';
-import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DocumentActions } from '../document-actions';
@@ -106,8 +105,8 @@ export function ClientsView(ctx: HomeContext) {
             'Cliente',
             'RUC / DNI',
             'Contacto',
-            'Saldo de comprobantes',
-            '',
+            'Saldo por cobrar',
+            'Acciones',
           ]}
           rows={clients
             .filter((c) => find(Object.values(c)))
@@ -121,11 +120,12 @@ export function ClientsView(ctx: HomeContext) {
                   .reduce((n, s) => n + balance(s, ops.payments), 0),
               ),
               <div key="cell-33554" className="row-actions">
-                <Button variant="outline" onClick={() => setOpen(c.id || c.doc)}>
+                <Button size="sm" variant="outline" onClick={() => setOpen(c.id || c.doc)}>
                   Estado de cuenta
                 </Button>
                 {can('Cliente') && (
                   <Button
+                    size="sm"
                     variant="outline"
                     onClick={() => {
                       setTarget(c.id || c.doc);
@@ -138,13 +138,14 @@ export function ClientsView(ctx: HomeContext) {
                   </Button>
                 )}
                 <Button
-                  variant="ghost"
+                  size="sm"
+                  variant="outline"
                   onClick={() => {
                     go('Cobros');
                     Q(c.name);
                   }}
                 >
-                  Ver comprobantes <ChevronRight size={14} />
+                  Ver por cobrar
                 </Button>
               </div>,
             ])}

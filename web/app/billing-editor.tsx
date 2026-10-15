@@ -28,6 +28,8 @@ export function BillingEditor({
     },
   ]);
   const [taxRate, setTaxRate] = useState(tax);
+  // The payment method only matters for cash sales.
+  const [condition, setCondition] = useState('Crédito');
   const total =
     lines.reduce(
       (s, l) =>
@@ -202,26 +204,26 @@ export function BillingEditor({
         <div className="record-form">
           <label htmlFor={formId + '-6'}>
             Condición de pago
-            <NativeSelect id={formId + '-6'} name="condition">
+            <NativeSelect id={formId + '-6'} name="condition" value={condition} onChange={(e) => setCondition(e.target.value)}>
               <NativeSelectOption>Crédito</NativeSelectOption>
               <NativeSelectOption>Contado</NativeSelectOption>
             </NativeSelect>
           </label>
-          <label htmlFor={formId + '-7'}>
-            Medio para contado
+          {condition === 'Contado' ? <label htmlFor={formId + '-7'}>
+            Medio de pago
             <NativeSelect id={formId + '-7'} name="method">
               <NativeSelectOption>Efectivo</NativeSelectOption>
               <NativeSelectOption>Transferencia</NativeSelectOption>
               <NativeSelectOption>Tarjeta</NativeSelectOption>
               <NativeSelectOption>Yape / Plin</NativeSelectOption>
             </NativeSelect>
-          </label>
+          </label> : <input type="hidden" name="method" value="Efectivo" />}
         </div>
       )}
       <p className="info-note">
         El servidor calcula los importes. Las ventas descuentan existencias; las
-        cotizaciones no modifican stock. La emisión electrónica aún requiere un
-        proveedor SUNAT.
+        cotizaciones no modifican stock. La factura o boleta electrónica se emite
+        después, en Ventas → Comprobantes electrónicos.
       </p>
     </div>
   );
