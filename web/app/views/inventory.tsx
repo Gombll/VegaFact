@@ -7,7 +7,7 @@ import { money, Rows, DownloadRows } from './shared';
 import type { ViewContext } from './shared';
 
 export function InventoryView(ctx: ViewContext) {
-  const { ops, bottles, saving, can, open, filtered } = ctx;
+  const { ops, saving, can, open, filtered } = ctx;
   const [lowOnly, setLowOnly] = useState(false), [kardex, setKardex] = useState('');
   const isLow = (x: (typeof ops.products)[number]) => x.kind !== 'Servicio' && x.stock < x.minimum;
   const low = ops.products.filter(isLow);
@@ -19,7 +19,6 @@ export function InventoryView(ctx: ViewContext) {
       <TabsList>
         <TabsTrigger value="productos">Productos y servicios</TabsTrigger>
         <TabsTrigger value="movimientos">Movimientos / Kardex</TabsTrigger>
-        <TabsTrigger value="almacen">Almacén</TabsTrigger>
       </TabsList>
       <TabsContent value="productos">
         <section className="panel">
@@ -139,32 +138,6 @@ export function InventoryView(ctx: ViewContext) {
             ])}
           />
           )}
-        </section>
-      </TabsContent>
-      <TabsContent value="almacen">
-        <section className="panel simple-panel">
-          <h2>{ops.company.warehouse}</h2>
-          <p>
-            {
-              bottles.filter(
-                (x) =>
-                  x.location === 'Almacén principal' ||
-                  x.location === ops.company.warehouse,
-              ).length
-            }{' '}
-            envases localizados en almacén. Las cantidades de gas se consultan
-            por producto.
-          </p>
-          <Rows
-            heads={['Botella', 'Estado', 'Capacidad']}
-            rows={bottles
-              .filter(
-                (x) =>
-                  x.location === 'Almacén principal' ||
-                  x.location === ops.company.warehouse,
-              )
-              .map((x) => [x.id, x.state, x.capacity])}
-          />
         </section>
       </TabsContent>
     </Tabs>

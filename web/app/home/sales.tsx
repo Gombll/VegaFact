@@ -10,7 +10,7 @@ export function SalesView(ctx: HomeContext) {
   return (
     <>
       <section className="panel operation-panel operation-panel--records">
-        <header className="operation-panel-heading"><Receipt size={22} aria-hidden="true" /><div><h2>{page === 'Ventas' ? 'Ventas y comprobantes registrados' : 'Cotizaciones registradas'}</h2><p>{page === 'Ventas' ? 'Consulta documentos, su estado y los PDF. Las anulaciones y devoluciones se gestionan en los bloques inferiores.' : 'Consulta propuestas y convierte las aceptadas en ventas.'}</p></div></header>
+        <header className="operation-panel-heading"><Receipt size={22} aria-hidden="true" /><div><h2>{page === 'Ventas' ? 'Ventas registradas' : 'Cotizaciones registradas'}</h2><p>{page === 'Ventas' ? 'Cada venta con su saldo, pagos y PDF interno.' : 'Consulta propuestas y convierte las aceptadas en ventas.'}</p></div></header>
         <Data
           heads={[
             'Documento',
@@ -82,10 +82,7 @@ export function SalesView(ctx: HomeContext) {
             ])}
         />
       </section>
-      <p className="info-note">
-        Documentos internos guardados. No se emiten comprobantes
-        electrónicos ni se envían a SUNAT.
-      </p>
+      {page === 'Ventas' && <p className="info-note">El PDF de esta lista es un documento interno. La factura o boleta electrónica se emite en la pestaña Comprobantes electrónicos.</p>}
     </>
   );
 }

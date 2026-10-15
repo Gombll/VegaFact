@@ -8,12 +8,12 @@ import { money, Rows, DownloadRows } from './shared';
 import type { ViewContext } from './shared';
 
 export function CollectionsView(ctx: ViewContext) {
-  const { ops, rentals, sales, notice, saving, documents, reload, can, open, filtered } = ctx;
+  const { ops, rentals, sales, notice, saving, documents, reload, can, open, filtered, guarantees } = ctx;
   return (
     <Tabs defaultValue="pendientes">
       <TabsList>
         <TabsTrigger value="pendientes">Cuentas por cobrar</TabsTrigger>
-        <TabsTrigger value="pagos">Pagos / caja</TabsTrigger>
+        <TabsTrigger value="pagos">Pagos recibidos</TabsTrigger>
         <TabsTrigger value="garantias">Garantías</TabsTrigger>
       </TabsList>
       <TabsContent value="pendientes">
@@ -165,6 +165,7 @@ export function CollectionsView(ctx: ViewContext) {
             manualmente.
           </p>
         </section>
+        {guarantees}
       </TabsContent>
     </Tabs>
   );

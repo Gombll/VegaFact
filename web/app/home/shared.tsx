@@ -1,42 +1,46 @@
 'use client';
-import { LayoutDashboard, Users, Receipt, KeyRound, Cylinder, Boxes, Truck, Wrench, Wallet, BarChart3, Settings } from 'lucide-react';
+import { LayoutDashboard, Users, Receipt, KeyRound, Cylinder, Boxes, Truck, Wrench, Wallet, BarChart3, Settings, ShoppingCart } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 
-export const nav = [
-  [
-    'PRINCIPAL',
-    [
-      ['Resumen', LayoutDashboard],
-      ['Clientes', Users],
-      ['Ventas', Receipt],
-      ['Cotizaciones', Receipt],
-    ],
-  ],
-  [
-    'OPERACIÓN',
-    [
-      ['Alquileres', KeyRound],
-      ['Botellas', Cylinder],
-      ['Inventario', Boxes],
-      ['Almacenes', Boxes],
-      ['Entregas', Truck],
-      ['Reparto', Truck],
-      ['Devoluciones', Truck],
-      ['Mantenimiento', Wrench],
-    ],
-  ],
-  [
-    'ADMINISTRACIÓN',
-    [
-        ['Cobros', Wallet],
-        ['Caja', Wallet],
-        ['Compras', Receipt],
-      ['Reportes', BarChart3],
-        ['Configuración', Settings],
-        ['Mi acceso', Users],
-    ],
-  ],
-] as const;
+/** One menu entry per area; areas with several pages show them as tabs under the title. */
+export type NavItem = { label: string; icon: LucideIcon; pages: { id: string; label: string }[]; aliases?: string[] };
+export const nav: [string, NavItem[]][] = [
+  ['PRINCIPAL', [
+    { label: 'Resumen', icon: LayoutDashboard, pages: [{ id: 'Resumen', label: 'Resumen' }] },
+    { label: 'Clientes', icon: Users, pages: [{ id: 'Clientes', label: 'Clientes' }] },
+    { label: 'Ventas', icon: Receipt, pages: [
+      { id: 'Ventas', label: 'Ventas' },
+      { id: 'Cotizaciones', label: 'Cotizaciones' },
+      { id: 'Comprobantes', label: 'Comprobantes electrónicos' },
+      { id: 'Anulaciones', label: 'Anulaciones y reembolsos' },
+    ] },
+    { label: 'Cobros y caja', icon: Wallet, pages: [
+      { id: 'Cobros', label: 'Por cobrar y garantías' },
+      { id: 'Cargos', label: 'Cargos de alquiler' },
+      { id: 'Caja', label: 'Caja' },
+    ] },
+  ]],
+  ['OPERACIÓN', [
+    { label: 'Alquileres', icon: KeyRound, pages: [{ id: 'Alquileres', label: 'Alquileres' }] },
+    { label: 'Botellas', icon: Cylinder, pages: [{ id: 'Botellas', label: 'Botellas' }] },
+    // Deliveries and returns share one screen with its own tabs.
+    { label: 'Entregas', icon: Truck, pages: [{ id: 'Entregas', label: 'Entregas y devoluciones' }, { id: 'Reparto', label: 'Reparto' }], aliases: ['Devoluciones'] },
+    { label: 'Mantenimiento', icon: Wrench, pages: [{ id: 'Mantenimiento', label: 'Mantenimiento' }] },
+  ]],
+  ['INVENTARIO', [
+    { label: 'Inventario', icon: Boxes, pages: [{ id: 'Inventario', label: 'Productos y kardex' }, { id: 'Almacenes', label: 'Almacenes' }] },
+    { label: 'Compras', icon: ShoppingCart, pages: [{ id: 'Compras', label: 'Compras' }] },
+  ]],
+  ['ADMINISTRACIÓN', [
+    { label: 'Reportes', icon: BarChart3, pages: [{ id: 'Reportes', label: 'Reportes' }] },
+    { label: 'Configuración', icon: Settings, pages: [{ id: 'Configuración', label: 'Configuración' }] },
+  ]],
+];
+/** Pages without their own permission take it from the page they extend. */
+const pageAccess: Record<string, string> = { Comprobantes: 'Ventas', Anulaciones: 'Ventas', Cargos: 'Cobros' };
+export const pageVisible = (allowed: string[], id: string) => allowed.includes(pageAccess[id] ?? id);
+export const navItemOf = (page: string) => nav.flatMap(([, items]) => items).find((i) => i.pages.some((p) => p.id === page) || i.aliases?.includes(page));
 export const cash = (n: number) =>
   new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(
     n,

@@ -649,3 +649,31 @@ option { color: var(--vf-ink); background: var(--vf-surface); }
 .vega-sidebar .theme-toggle__track { background: var(--vf-nav-hover); border-color: var(--vf-nav-border); }
 .vega-sidebar .nav-count { background: var(--vf-nav-raised); color: var(--vf-nav-text); font-weight: 600; }
 .vega-sidebar .sidebar-help small { color: var(--vf-nav-muted); }
+
+/* Sections of one menu area: an underlined bar, distinct from the pill tabs inside panels. */
+.page-tabs { display: flex; gap: 4px; margin: -6px 0 20px; overflow-x: auto; border-bottom: 1px solid var(--vf-border); scrollbar-width: none; }
+.page-tabs::-webkit-scrollbar { display: none; }
+.page-tabs button { flex: none; padding: 10px 14px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--vf-muted); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; border-radius: 6px 6px 0 0; }
+.page-tabs button:hover { color: var(--vf-ink); background: var(--vf-surface-hover); }
+.page-tabs button[aria-current='page'] { color: var(--vf-info-ink); border-bottom-color: currentColor; }
+.page-tabs button:focus-visible { outline: 2px solid var(--vf-focus); outline-offset: -2px; }
+
+/* Sidebar footer: the account opens "Mi acceso"; signing out is its own button. */
+.profile { padding: 8px; gap: 4px; }
+.profile__account { display: flex; flex: 1; min-width: 0; align-items: center; gap: 10px; padding: 6px; border: 0; border-radius: 10px; background: none; color: inherit; text-align: left; cursor: pointer; }
+.profile__account:hover:not(:disabled) { background: var(--vf-nav-hover); }
+.profile__account:disabled { cursor: default; }
+.profile__account > span:last-child { display: grid; min-width: 0; }
+.profile__account strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile__logout { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--vf-nav-muted); cursor: pointer; }
+.profile__logout:hover { background: var(--vf-nav-hover); color: var(--vf-nav-text); }
+.profile__account:focus-visible, .profile__logout:focus-visible { outline: 2px solid var(--vf-focus); outline-offset: 1px; }
+[data-collapsible='icon'] .profile__account > span:last-child, [data-collapsible='icon'] .profile__logout { display: none; }
+
+/* Denser menu on desktop so every area fits on a laptop screen; touch sizes stay on phones. */
+@media (min-width: 768px) {
+  .vega-sidebar [data-slot='sidebar-menu-button'] { min-height: 36px; }
+  .vega-sidebar [data-slot='sidebar-group'] { padding-block: 2px; }
+  .vega-sidebar [data-slot='sidebar-group-label'] { height: 26px; }
+  .vega-sidebar .company-switcher { padding: 8px 10px; }
+}

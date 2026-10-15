@@ -42,6 +42,8 @@ export type Props = {
   clientAddresses: { id: string; client: string; label: string; address: string; contact: string; phone: string }[];
   /** Electronic invoicing settings, shown in Configuración → Integraciones. */
   fiscal?: ReactNode;
+  /** Penalties and guarantee settlement, shown in Cobros → Garantías. */
+  guarantees?: ReactNode;
   apiFactReady?: boolean;
 };
 /** Page state and actions owned by ExtendedViews and shared by every view. */

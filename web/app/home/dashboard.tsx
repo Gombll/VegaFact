@@ -22,7 +22,7 @@ export function DashboardView(ctx: HomeContext) {
     { count: overdueRentals, title: plural(overdueRentals, 'devolución vencida', 'devoluciones vencidas'), sub: 'Revisa las botellas pendientes de retorno', link: 'Revisar alquileres', target: 'Alquileres', Icon: Clock, tone: 'purple' },
     { count: inspections.items.length, title: plural(inspections.items.length, 'prueba o inspección', 'pruebas e inspecciones'), sub: inspections.overdue.length ? `${overdueText(inspections.overdue.length)} · ${inspections.upcoming.length} en los próximos 30 días` : 'Vencen en los próximos 30 días', link: 'Ver mantenimiento', target: 'Mantenimiento', Icon: Wrench, tone: 'info' },
     { count: unpaid, title: plural(unpaid, 'venta por cobrar', 'ventas por cobrar'), sub: 'Revisa los saldos de tus clientes', link: 'Gestionar cobros', target: 'Cobros', Icon: Wallet, tone: 'success' },
-    { count: rejected + unsent, title: plural(rejected + unsent, 'comprobante electrónico por atender', 'comprobantes electrónicos por atender'), sub: [rejected && plural(rejected, 'rechazado', 'rechazados'), unsent && plural(unsent, 'sin enviar', 'sin enviar')].filter(Boolean).join(' · '), link: 'Ver comprobantes', target: 'Ventas', Icon: FileBadge, tone: 'danger' },
+    { count: rejected + unsent, title: plural(rejected + unsent, 'comprobante electrónico por atender', 'comprobantes electrónicos por atender'), sub: [rejected && plural(rejected, 'rechazado', 'rechazados'), unsent && plural(unsent, 'sin enviar', 'sin enviar')].filter(Boolean).join(' · '), link: 'Ver comprobantes', target: 'Comprobantes', Icon: FileBadge, tone: 'danger' },
   ].filter((a) => a.count > 0);
   return (
     <>

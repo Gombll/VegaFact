@@ -21,7 +21,7 @@ import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
-import { nav, Badge } from './home/shared';
+import { nav, navItemOf, pageVisible, Badge } from './home/shared';
 import { useHomeContext } from './home/use-home-context';
 import { ScanButton } from './scan-button';
 import { FiscalCredentials, FiscalPanel, FiscalSeries } from './fiscal-panel';
@@ -39,23 +39,33 @@ const cloud = process.env.NEXT_PUBLIC_VEGA_CLOUD === '1';
 const pageSubtitles: Record<string, string> = {
   Resumen: 'Operación actual · Datos guardados en tu empresa',
   Clientes: 'Datos, direcciones de entrega, crédito y estado de cuenta de cada cliente.',
-  Ventas: 'Ventas, pagos y comprobantes electrónicos.',
+  Ventas: 'Ventas registradas, pagos y documentos en PDF.',
+  Comprobantes: 'Facturas y boletas electrónicas emitidas con ApiFact y su estado en SUNAT.',
+  Anulaciones: 'Corrige ventas registradas y controla las devoluciones de dinero.',
+  Cargos: 'Calcula los periodos de alquiler pendientes y regístralos como deuda del cliente.',
   Cotizaciones: 'Propuestas para tus clientes, listas para convertirse en venta.',
   Botellas: 'Cada cilindro con identidad, ubicación e historial propios.',
   Alquileres: 'Controla entregas, vencimientos y el retorno de cada botella.',
-  Inventario: 'Existencias, movimientos, conteos físicos y kardex.',
+  Inventario: 'Productos, existencias, movimientos, conteos físicos y kardex.',
   Almacenes: 'Dónde está cada producto y las transferencias entre locales.',
-  Entregas: 'Entregas programadas y su evidencia: firma, fotos y receptor.',
+  Entregas: 'Entregas programadas, devoluciones de botellas y su evidencia.',
   Reparto: 'Rutas por conductor y vehículo, carga, incidencias y reprogramación.',
-  Devoluciones: 'Botellas que vuelven de los clientes y su revisión.',
+  Devoluciones: 'Entregas programadas, devoluciones de botellas y su evidencia.',
   Mantenimiento: 'Pruebas hidrostáticas, inspecciones y órdenes técnicas.',
-  Cobros: 'Pagos de clientes, garantías y devoluciones de dinero.',
+  Cobros: 'Saldos por cobrar, pagos recibidos, garantías y penalidades.',
   Caja: 'Apertura, movimientos y cierre de caja del día.',
   Compras: 'Órdenes de compra, recepciones, proveedores y pagos.',
   Reportes: 'Ventas, rentabilidad, botellas y cuentas por cobrar por periodo.',
   Configuración: 'Empresa, usuarios, permisos e integraciones.',
   'Mi acceso': 'Tu contraseña y el acceso a tu cuenta.',
 };
+
+/** Pages whose lists the search box filters; elsewhere it would do nothing. */
+const searchPages = ['Clientes', 'Ventas', 'Cotizaciones', 'Alquileres', 'Botellas', 'Cobros', 'Inventario', 'Entregas', 'Devoluciones', 'Mantenimiento'];
+/** Pages where a scanned bottle code is useful. */
+const scanPages = ['Botellas', 'Alquileres', 'Entregas', 'Devoluciones', 'Mantenimiento'];
+const filters: Record<string, string[]> = { Botellas: ['Todos', 'Disponible', 'Alquilada'], Alquileres: ['Todos', 'Activo', 'Vencido', 'Devuelto'] };
+const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
 
 /** On phones the menu is a sheet over the page; close it once a section is chosen. */
 function CloseMenuOnNavigate({ page }: { page: string }) {
@@ -67,6 +77,11 @@ function CloseMenuOnNavigate({ page }: { page: string }) {
 export default function Home() {
   const ctx = useHomeContext();
   const { localMode, state, loading, saving, error, status, reload, command, ops, bottles, clients, rentals, sales, page, query, Q, filter, F, form, Form, notice, N, detail, D, setTarget, setClientRuc, setRucLookup, can, logout, go, exportCSV, action } = ctx;
+  // The menu area this page belongs to, and its sibling pages shown as tabs.
+  const area = navItemOf(page);
+  const tabs = area?.pages.filter((p) => pageVisible(state.pages, p.id)) ?? [];
+  const currentTab = area?.aliases?.includes(page) ? area.pages[0].id : page;
+  const initials = initialsOf(state.user?.name ?? '');
   if (loading)
     return (
       <main className="loading-screen" aria-busy="true">
@@ -124,23 +139,18 @@ export default function Home() {
               <SidebarGroupLabel>{group}</SidebarGroupLabel>
               <SidebarMenu>
                 {items
-                  .filter(([name]) => state.pages.includes(name))
-                  .map(([name, Icon]) => (
-                    <SidebarMenuItem key={name}>
+                  .map((item) => ({ item, first: item.pages.find((p) => pageVisible(state.pages, p.id)) }))
+                  .filter(({ first }) => first)
+                  .map(({ item, first }) => (
+                    <SidebarMenuItem key={item.label}>
                       <SidebarMenuButton
-                        isActive={page === name}
-                        aria-current={page === name ? 'page' : undefined}
-                        onClick={() => go(name)}
+                        isActive={area === item}
+                        aria-current={area === item ? 'page' : undefined}
+                        onClick={() => go(first!.id)}
                       >
-                        <Icon />
-                        <span>
-                          {name === 'Ventas'
-                            ? 'Ventas y comprobantes'
-                            : name === 'Cobros'
-                              ? 'Cobros y garantías'
-                              : name}
-                        </span>
-                        {name === 'Alquileres' && (
+                        <item.icon />
+                        <span>{item.label}</span>
+                        {item.label === 'Alquileres' && (
                           <span className="nav-count">
                             {
                               rentals.filter((r) => r.state !== 'Devuelto')
@@ -156,59 +166,47 @@ export default function Home() {
           ))}
         </SidebarContent>
         <SidebarFooter>
-          <div className="sidebar-help">
-            <i className="live-dot" /> Base de datos conectada
-            <small>Cambios guardados en el servidor</small>
+          <div className="profile">
+            <button
+              className="profile__account"
+              disabled={!state.pages.includes('Mi acceso')}
+              title="Mi acceso: contraseña y cuenta"
+              onClick={() => go('Mi acceso')}
+            >
+              <span className="avatar">{initials}</span>
+              <span>
+                <strong>{state.user.name}</strong>
+                <small>{state.user.role}</small>
+              </span>
+            </button>
+            <button className="profile__logout" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => { void logout(); }}>
+              <LogOut size={16} />
+            </button>
           </div>
-          <button
-            className="profile"
-            aria-label={`Cerrar sesión de ${state.user.name}`}
-            onClick={() => {
-              void logout();
-            }}
-          >
-            <span className="avatar">AV</span>
-            <span>
-              <strong>{state.user.name}</strong>
-              <small>{state.user.role}</small>
-            </span>
-            <LogOut size={16} />
-          </button>
         </SidebarFooter>
       </Sidebar>
       <div className="app-shell">
         <header className="topbar">
           <div className="breadcrumb">
             <SidebarTrigger aria-label="Abrir o cerrar navegación" />
-            <span>Mi empresa</span>
+            <span>{ops.company.name || 'Mi empresa'}</span>
             <ChevronRight size={14} />
-            <strong>{page}</strong>
+            <strong>{area?.label ?? page}</strong>
           </div>
           <div className="top-right">
             <span className="demo-tag">
               {saving ? 'Guardando…' : 'Conectado'}
             </span>
-            <button
-              aria-label="Ver alertas"
-              onClick={() => go('Mantenimiento')}
-            >
+            {/* Alerts live in "Necesita tu atención" on the summary. */}
+            <button aria-label="Ver alertas en el resumen" title="Alertas" onClick={() => go('Resumen')}>
               <Bell size={19} />
             </button>
-            <span className="avatar small">AV</span>
           </div>
         </header>
         <main className="main" id="main-content" tabIndex={-1}>
           <div className="page-heading">
             <div>
-              <h1>
-                {page === 'Resumen'
-                  ? 'Tu operación, de un vistazo'
-                  : page === 'Cobros'
-                    ? 'Cobros y garantías'
-                    : page === 'Ventas'
-                      ? 'Ventas y comprobantes'
-                      : page}
-              </h1>
+              <h1>{page === 'Resumen' ? 'Tu operación, de un vistazo' : area?.label ?? page}</h1>
               <p>
                 {pageSubtitles[page] ?? 'Gestiona tu operación'}
               </p>
@@ -271,6 +269,15 @@ export default function Home() {
               )}
             </div>
           </div>
+          {tabs.length > 1 && !form && (
+            <nav className="page-tabs" aria-label={`Secciones de ${area!.label}`}>
+              {tabs.map((t) => (
+                <button key={t.id} aria-current={currentTab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+                  {t.label}
+                </button>
+              ))}
+            </nav>
+          )}
           {notice && (
             <output className="notice">
               {notice}
@@ -285,7 +292,7 @@ export default function Home() {
             <DashboardView {...ctx} />
           ) : (
             <>
-              {!['Reportes', 'Configuración'].includes(page) && (
+              {searchPages.includes(page) && (
                 <div className="toolbar">
                   <div className="search">
                     <Search size={17} />
@@ -296,7 +303,7 @@ export default function Home() {
                       placeholder="Buscar por código, nombre o estado…"
                     />
                   </div>
-                  <ScanButton
+                  {scanPages.includes(page) && <ScanButton
                     compact
                     label="Escanear botella"
                     onCode={(code) => {
@@ -309,32 +316,16 @@ export default function Home() {
                       Q(code);
                       F('Todos');
                     }}
-                  />
-                  <div className="filter-buttons">
-                    {(page === 'Botellas'
-                      ? ['Todos', 'Disponible', 'Alquilada']
-                      : page === 'Alquileres'
-                        ? ['Todos', 'Activo', 'Vencido', 'Devuelto']
-                        : ['Todos']
-                    ).map((f) => (
-                      <button
-                        className={f === filter ? 'selected' : ''}
-                        key={f}
-                        onClick={() => F(f)}
-                      >
-                        {f}
-                      </button>
-                    ))}
-                    <button
-                      onClick={async () => {
-                        await logout();
-                      }}
-                      title="Salir"
-                    >
-                      <LogOut size={20} />
-                    </button>
-                  </div>
-                  <span className="muted">Datos guardados</span>
+                  />}
+                  {filters[page] && (
+                    <div className="filter-buttons">
+                      {filters[page].map((f) => (
+                        <button className={f === filter ? 'selected' : ''} aria-pressed={f === filter} key={f} onClick={() => F(f)}>
+                          {f}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
               {page === 'Botellas' && (
@@ -354,20 +345,9 @@ export default function Home() {
               {page === 'Almacenes' && <Warehouses state={state} command={command} saving={saving} notice={N} />}
               {page === 'Reparto' && <Dispatch state={state} command={command} saving={saving} notice={N} openDeliveries={() => go('Entregas')} />}
               {page === 'Caja' && <CashRegister state={state} command={command} saving={saving} reload={reload} notice={N} />}
-              {page === 'Cobros' && <GuaranteeSettlement state={state} command={command} saving={saving} reload={reload} notice={N} />}
-              {page === 'Ventas' && <FiscalPanel state={state} reload={reload} notice={N} />}
-              {['Ventas', 'Cobros'].includes(page) && <Cancellations key={page + '-cancellations'} state={state} command={command} saving={saving} reload={reload} notice={N} />}
-              {['Alquileres', 'Cobros'].includes(page) && (
-                <RentalCharges
-                  key={page + '-charges'}
-                  state={state}
-                  command={command}
-                  saving={saving}
-                  reload={reload}
-                  notice={N}
-                  collect={() => go('Cobros')}
-                />
-              )}
+              {page === 'Comprobantes' && <FiscalPanel state={state} reload={reload} notice={N} />}
+              {page === 'Anulaciones' && <Cancellations state={state} command={command} saving={saving} reload={reload} notice={N} />}
+              {page === 'Cargos' && <RentalCharges state={state} command={command} saving={saving} reload={reload} notice={N} collect={() => go('Cobros')} />}
               {[
                 'Inventario',
                 'Cobros',
@@ -394,6 +374,7 @@ export default function Home() {
                   actions={state.actions}
                   clientAddresses={state.clientAddresses}
                   apiFactReady={state.apiFactReady}
+                  guarantees={<GuaranteeSettlement state={state} command={command} saving={saving} reload={reload} notice={N} />}
                   fiscal={<>
                     {can('Serie fiscal') && <FiscalSeries state={state} command={command} saving={saving} notice={N} />}
                     {state.user.role === 'Administrador' && state.apiFactReady && <FiscalCredentials notice={N} />}
@@ -405,12 +386,6 @@ export default function Home() {
           )}
           <footer className="page-footer">
             <span>VegaFact · Gestión de gases y cilindros</span>
-            <span>
-              <i className="live-dot" />{' '}
-              {localMode
-                ? (cloud ? 'En el servidor · Datos guardados' : 'En este equipo · Datos guardados')
-                : 'Datos guardados'}
-            </span>
           </footer>
         </main>
       </div>

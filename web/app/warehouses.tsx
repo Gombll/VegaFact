@@ -2,6 +2,7 @@
 import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { safeCsv } from '@/lib/operations';
 import type { Snapshot, Command } from './use-vega-state';
@@ -24,12 +25,24 @@ export function Warehouses({ state, command, saving, notice }: { state: Snapshot
     const url = URL.createObjectURL(new Blob([safeCsv(rows)], { type: 'text/csv;charset=utf-8' })); const a = document.createElement('a'); a.href = url; a.download = 'transferencias.csv'; a.click(); URL.revokeObjectURL(url);
   }
   return <>
+    <Tabs defaultValue="existencias">
+      <TabsList>
+        <TabsTrigger value="existencias">Existencias</TabsTrigger>
+        <TabsTrigger value="transferencias">Transferencias</TabsTrigger>
+        <TabsTrigger value="conteo">Conteo físico</TabsTrigger>
+        {can('Almacén') && <TabsTrigger value="nuevo">Nuevo almacén</TabsTrigger>}
+      </TabsList>
+    <TabsContent value="existencias">
     <section className="panel simple-panel"><h2>Existencias por almacén</h2><p>Ventas y compras pueden usar cualquier almacén: el sistema registra el traslado desde o hacia {warehouseName('main')} automáticamente. Los ajustes manuales, recargas, devoluciones y anulaciones operan desde {warehouseName('main')}; el conteo físico ajusta el almacén contado. El inventario general muestra el total de la empresa.</p><p>Las transferencias de esta vista registran productos ya recibidos en el destino. Las botellas individuales conservan su propio historial y no se trasladan aquí.</p>{error && <p role="alert" className="rental-charge-error">{error}</p>}
       <label>Consultar almacén<select value={view} onChange={(e) => setView(e.target.value)}>{state.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
       <p>{state.warehouses.find((w) => w.id === view)?.address || 'Dirección no registrada'}</p>
       <Table><TableHeader><TableRow><TableHead>Producto</TableHead><TableHead>Unidad</TableHead><TableHead>En este almacén</TableHead><TableHead>Total empresa</TableHead></TableRow></TableHeader><TableBody>{products.map((p) => <TableRow key={p.id}><TableCell>{p.id} · {p.name}</TableCell><TableCell>{p.unit}</TableCell><TableCell>{state.warehouseStock.find((s) => s.warehouse === view && s.product === p.id)?.quantity || 0}</TableCell><TableCell>{p.stock}</TableCell></TableRow>)}{!products.length && <TableRow><TableCell colSpan={4}>Registra productos y sus existencias desde Inventario o Compras.</TableCell></TableRow>}</TableBody></Table>
     </section>
-    {can('Almacén') && <section className="panel form-panel"><h2>Nuevo almacén</h2><form className="record-form" onSubmit={(e) => { void submit(e, 'Almacén'); }}><label htmlFor={id + '-name'}>Nombre<Input id={id + '-name'} name="name" maxLength={150} required disabled={saving} /></label><label htmlFor={id + '-address'}>Dirección<Input id={id + '-address'} name="address" maxLength={500} disabled={saving} /></label><div className="form-actions"><Button type="submit" disabled={saving}>Crear almacén</Button></div></form></section>}
+    </TabsContent>
+    <TabsContent value="conteo">
+    <InventoryCount state={state} command={command} saving={saving} notice={notice} />
+    </TabsContent>
+    <TabsContent value="transferencias">
     {can('Transferencia de stock') && <section className="panel form-panel"><h2>Registrar transferencia recibida</h2>{state.warehouses.length < 2 ? <p>El administrador debe crear otro almacén antes de registrar una transferencia.</p> : <form className="record-form" onSubmit={(e) => { void submit(e, 'Transferencia de stock'); }}>
       <label>Origen<select name="origin" value={origin} onChange={(e) => setOrigin(e.target.value)} disabled={saving}>{state.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
       <label>Destino<select name="destination" defaultValue="" required disabled={saving}><option value="" disabled>Selecciona el destino</option>{state.warehouses.filter((w) => w.id !== origin).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
@@ -38,7 +51,11 @@ export function Warehouses({ state, command, saving, notice }: { state: Snapshot
       <label htmlFor={id + '-note'}>Referencia del traslado<Input id={id + '-note'} name="note" maxLength={500} required disabled={saving} /></label>
       <p className="info-note">La salida y la entrada se guardan juntas con fecha de hoy. Para corregir un traslado, registra uno de regreso con su referencia; el historial se conserva.</p><div className="form-actions"><Button type="submit" disabled={saving || !available}>Confirmar transferencia recibida</Button></div>
     </form>}</section>}
-    <InventoryCount state={state} command={command} saving={saving} notice={notice} />
     <section className="panel simple-panel"><h2>Historial de transferencias</h2><Button variant="outline" onClick={exportHistory} disabled={!state.transfers.length}>Exportar CSV</Button><Table><TableHeader><TableRow><TableHead>Fecha / referencia</TableHead><TableHead>Origen → destino</TableHead><TableHead>Producto</TableHead><TableHead>Cantidad</TableHead><TableHead>Responsable</TableHead></TableRow></TableHeader><TableBody>{state.transfers.map((t) => <TableRow key={t.id}><TableCell>{t.date}<br />{t.note}<br /><small>{t.id}</small></TableCell><TableCell>{warehouseName(t.origin)} → {warehouseName(t.destination)}</TableCell><TableCell>{productName(t.product)}</TableCell><TableCell>{t.quantity}</TableCell><TableCell>{t.actor}</TableCell></TableRow>)}{!state.transfers.length && <TableRow><TableCell colSpan={5}>No hay transferencias registradas.</TableCell></TableRow>}</TableBody></Table></section>
+    </TabsContent>
+    {can('Almacén') && <TabsContent value="nuevo">
+    {can('Almacén') && <section className="panel form-panel"><h2>Nuevo almacén</h2><form className="record-form" onSubmit={(e) => { void submit(e, 'Almacén'); }}><label htmlFor={id + '-name'}>Nombre<Input id={id + '-name'} name="name" maxLength={150} required disabled={saving} /></label><label htmlFor={id + '-address'}>Dirección<Input id={id + '-address'} name="address" maxLength={500} disabled={saving} /></label><div className="form-actions"><Button type="submit" disabled={saving}>Crear almacén</Button></div></form></section>}
+    </TabsContent>}
+    </Tabs>
   </>;
 }

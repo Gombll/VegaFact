@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { Truck, Users, History, CalendarClock, Car } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { limaDate } from '@/lib/dashboard';
 import { safeCsv } from '@/lib/operations';
@@ -63,6 +64,13 @@ export function Dispatch({ state, command, saving, notice, openDeliveries }: { s
 
   return <div className="cancellation-workspace">
     {error && <p role="alert" className="rental-charge-error">{error}</p>}
+    <Tabs defaultValue="rutas">
+      <TabsList>
+        <TabsTrigger value="rutas">Rutas</TabsTrigger>
+        {can && <TabsTrigger value="reprogramar">Reprogramar</TabsTrigger>}
+        {can && <TabsTrigger value="flota">Vehículos y conductores</TabsTrigger>}
+      </TabsList>
+    <TabsContent value="rutas">
     <section className="panel operation-panel"><header className="operation-panel-heading"><Truck aria-hidden="true" /><div><h2>Planificar el reparto</h2><p>Agrupa entregas programadas por conductor y vehículo. Selecciónalas en el orden de visita; el vehículo limita la cantidad de cilindros.</p></div></header>
       {can ? <form className="record-form rental-charge-form" onSubmit={(e) => { void submit(e, 'Ruta de reparto'); }}>
         <label>Conductor<select name="driver" required disabled={saving} defaultValue=""><option value="" disabled>Selecciona conductor</option>{state.drivers.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.license}</option>)}</select></label>
@@ -75,7 +83,7 @@ export function Dispatch({ state, command, saving, notice, openDeliveries }: { s
           {!available.length && <p>No hay entregas pendientes sin ruta. Regístralas desde Entregas.</p>}
         </fieldset>
         <div className="form-actions"><Button type="submit" disabled={saving || !selected.length || !state.drivers.length || !activeVehicles.length || overCapacity}>Guardar ruta</Button><Button type="button" variant="outline" onClick={openDeliveries}>Ir a entregas</Button></div>
-        {!activeVehicles.length && <p className="info-note">Registra un vehículo activo más abajo para planificar rutas.</p>}
+        {!activeVehicles.length && <p className="info-note">Registra un vehículo activo en la pestaña Vehículos y conductores para planificar rutas.</p>}
       </form> : <p className="rental-charge-note">Consulta las rutas abajo. Administración y Almacén pueden planificar el reparto.</p>}
     </section>
 
@@ -103,6 +111,9 @@ export function Dispatch({ state, command, saving, notice, openDeliveries }: { s
       </div>}
     </section>
 
+
+    </TabsContent>
+    {can && <TabsContent value="reprogramar">
     {can && <section className="panel operation-panel"><header className="operation-panel-heading"><CalendarClock aria-hidden="true" /><div><h2>Reprogramar una entrega</h2><p>Cambia la fecha de una entrega programada que no está en una ruta vigente. Queda registrado en el historial de la botella.</p></div></header>
       <form className="record-form rental-charge-form" onSubmit={(e) => { void submit(e, 'Reprogramar entrega'); }}>
         <label>Entrega<select name="delivery" required disabled={saving} defaultValue=""><option value="" disabled>Selecciona entrega</option>{available.map((d) => <option key={d.id} value={d.id}>{d.client} · {d.bottle} · {d.date}</option>)}</select></label>
@@ -111,7 +122,9 @@ export function Dispatch({ state, command, saving, notice, openDeliveries }: { s
         <div className="form-actions"><Button type="submit" disabled={saving || !available.length}>Reprogramar</Button></div>
       </form>
     </section>}
+    </TabsContent>}
 
+    {can && <TabsContent value="flota">
     {can && <section className="panel operation-panel"><header className="operation-panel-heading"><Car aria-hidden="true" /><div><h2>Vehículos</h2><p>La capacidad es la cantidad de cilindros que lleva por ruta. Un vehículo no puede estar en dos rutas en reparto a la vez.</p></div></header>
       <form className="record-form rental-charge-form" onSubmit={(e) => { void submit(e, 'Vehículo'); }}>
         <label htmlFor={id + '-plate'}>Placa<Input id={id + '-plate'} name="plate" maxLength={15} required disabled={saving} /></label>
@@ -123,5 +136,7 @@ export function Dispatch({ state, command, saving, notice, openDeliveries }: { s
     </section>}
 
     {can && <section className="panel operation-panel"><header className="operation-panel-heading"><Users aria-hidden="true" /><div><h2>Conductores</h2><p>Registra al responsable para asignarle rutas.</p></div></header><form className="record-form rental-charge-form" onSubmit={(e) => { void submit(e, 'Conductor'); }}><label htmlFor={id + '-name'}>Nombre<Input id={id + '-name'} name="name" maxLength={150} required disabled={saving} /></label><label htmlFor={id + '-doc'}>Documento<Input id={id + '-doc'} name="doc" minLength={6} maxLength={20} required disabled={saving} /></label><label htmlFor={id + '-license'}>Licencia<Input id={id + '-license'} name="license" maxLength={50} required disabled={saving} /></label><label htmlFor={id + '-phone'}>Teléfono<Input id={id + '-phone'} name="phone" type="tel" maxLength={30} disabled={saving} /></label><div className="form-actions"><Button disabled={saving} type="submit">Guardar conductor</Button></div></form><Table><TableHeader><TableRow><TableHead>Nombre</TableHead><TableHead>Documento</TableHead><TableHead>Licencia</TableHead><TableHead>Teléfono</TableHead></TableRow></TableHeader><TableBody>{state.drivers.map((d) => <TableRow key={d.id}><TableCell>{d.name}</TableCell><TableCell>{d.doc}</TableCell><TableCell>{d.license}</TableCell><TableCell>{d.phone || '—'}</TableCell></TableRow>)}{!state.drivers.length && <TableRow><TableCell colSpan={4}>Registra el primer conductor para planificar rutas.</TableCell></TableRow>}</TableBody></Table></section>}
+    </TabsContent>}
+    </Tabs>
   </div>;
 }
