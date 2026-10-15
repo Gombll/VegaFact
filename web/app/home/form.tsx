@@ -1,9 +1,10 @@
 'use client';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { ScanButton } from '../scan-button';
 import { AddressSuggestions, addressListId } from '../address-suggestions';
 import { limaDate } from '@/lib/dashboard';
 import { BillingEditor } from '../billing-editor';
+import { QuickClient } from '../quick-client';
 import { Checkbox } from '@/components/ui/checkbox';
 import { validRuc } from '@/lib/company';
 import { Button } from '@/components/ui/button';
@@ -12,8 +13,10 @@ import { cash } from './shared';
 import type { HomeContext } from './use-home-context';
 
 export function HomeForm(ctx: HomeContext) {
-  const { state, saving, ops, bottles, clients, quotes, form, Form, target, clientRuc, setClientRuc, rucLookup, rucBusy, editingClient, renewing, available, save, field, lookupClientRuc, N } = ctx;
+  const { state, saving, ops, bottles, clients, quotes, form, Form, target, clientRuc, setClientRuc, rucLookup, rucBusy, editingClient, renewing, available, save, field, lookupClientRuc, N, can, command } = ctx;
   const picker = useRef<HTMLFieldSetElement>(null);
+  // Controlled so a client registered from the dialog becomes the selection.
+  const [client, setClient] = useState(clients[0]?.doc ?? '');
   // Goods leave the chosen warehouse; the server records the transfer to the main one.
   const warehousePick = state.warehouses.length > 1 && (
     <label>
@@ -157,16 +160,22 @@ export function HomeForm(ctx: HomeContext) {
           </>
         ) : (
           <>
-            <label>
-              Cliente
-              <select name="client">
-                {clients.map((c) => (
-                  <option key={c.doc} value={c.doc}>
-                    {c.name} · {c.doc}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="client-pick">
+              <label>
+                Cliente
+                <select name="client" required value={client} onChange={(e) => setClient(e.target.value)}>
+                  {!clients.length && <option value="">Registra el primer cliente</option>}
+                  {clients.map((c) => (
+                    <option key={c.doc} value={c.doc}>
+                      {c.name} · {c.doc}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {can('Cliente') && (
+                <QuickClient command={command} saving={saving} clients={clients} onCreated={(doc, name, isNew) => { setClient(doc); N(`Cliente ${name} ${isNew ? 'registrado y seleccionado' : 'seleccionado'}.`); }} />
+              )}
+            </div>
             {form === 'Alquiler' ? (
               <>
                 <fieldset className="bottle-picker" ref={picker}>
