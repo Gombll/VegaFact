@@ -25,6 +25,7 @@ import { nav, navItemOf, pageVisible, Badge } from './home/shared';
 import { useHomeContext } from './home/use-home-context';
 import { ScanButton } from './scan-button';
 import { FiscalCredentials, FiscalPanel, FiscalSeries } from './fiscal-panel';
+import { TransportGuides } from './transport-guides';
 import { HomeForm } from './home/form';
 import { DashboardView } from './home/dashboard';
 import { BottlesView } from './home/bottles';
@@ -50,6 +51,7 @@ const pageSubtitles: Record<string, string> = {
   Almacenes: 'Dónde está cada producto y las transferencias entre locales.',
   Entregas: 'Entregas programadas, devoluciones de botellas y su evidencia.',
   Reparto: 'Rutas por conductor y vehículo, carga, incidencias y reprogramación.',
+  Guias: 'Guías de remisión de cada traslado: entregas, ventas y transferencias.',
   Devoluciones: 'Entregas programadas, devoluciones de botellas y su evidencia.',
   Mantenimiento: 'Pruebas hidrostáticas, inspecciones y órdenes técnicas.',
   Cobros: 'Saldos por cobrar, pagos recibidos, garantías y penalidades.',
@@ -348,6 +350,7 @@ export default function Home() {
               {page === 'Caja' && <CashRegister state={state} command={command} saving={saving} reload={reload} notice={N} />}
               {page === 'Comprobantes' && <FiscalPanel state={state} reload={reload} notice={N} />}
               {page === 'Anulaciones' && <Cancellations state={state} command={command} saving={saving} reload={reload} notice={N} />}
+              {page === 'Guias' && <TransportGuides state={state} command={command} saving={saving} notice={N} deliveries={ops.deliveries} sales={sales} />}
               {page === 'Cargos' && <RentalCharges state={state} command={command} saving={saving} reload={reload} notice={N} collect={() => go('Cobros')} />}
               {[
                 'Inventario',

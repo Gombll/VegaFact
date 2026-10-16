@@ -14,7 +14,7 @@ export type Snapshot = {
   incidents: { id: string; route: string; delivery: string; reason: string; note: string; rescheduled: string; created: string; actor: string }[];
   routes: { id: string; driver: string; date: string; vehicle: string; vehicleId: string | null; note: string; state: string; started: string | null; closed: string | null }[];
   routeStops: { id: string; route: string; delivery: string; position: number }[];
-  warehouses: { id: string; name: string; address: string }[];
+  warehouses: { id: string; name: string; address: string; ubigeo: string }[];
   warehouseStock: { warehouse: string; product: string; quantity: number }[];
   transfers: { id: string; origin: string; destination: string; product: string; quantity: number; date: string; note: string; actor: string }[];
   suppliers: { id: string; doc: string; name: string; contact: string; address: string; email: string }[];
@@ -26,7 +26,9 @@ export type Snapshot = {
   supplierRefunds: { id: string; purchase: string; amount: number; date: string; method: string; reference: string }[];
   inventoryCounts: { id: string; warehouse: string; date: string; note: string; created: string; actor: string }[];
   inventoryCountLines: { id: string; count: string; product: string; expected: number; counted: number; difference: number }[];
-  clientAddresses: { id: string; client: string; label: string; address: string; contact: string; phone: string }[];
+  clientAddresses: { id: string; client: string; label: string; address: string; contact: string; phone: string; ubigeo: string }[];
+  carriers: { id: string; ruc: string; name: string; mtc: string; active: boolean }[];
+  transportGuides: { id: string; status: string; source: string; sourceId: string | null; sale: string | null; date: string; start: string; reason: string; reasonNote: string; modality: string; recipientDoc: string; recipient: string; origin: string; originUbigeo: string; destination: string; destinationUbigeo: string; carrier: string; plate: string; driver: string; weight: number; packages: number; items: number; cancelReason: string | null }[];
   fiscalSeries: { id: string; type: string; series: string; next: number; active: boolean }[];
   fiscalDocuments: { id: string; sale: string; type: string; series: string; number: number; date: string; customerDoc: string; customer: string; total: number; status: string; message: string | null; updated: string }[];
   fiscalSummaries: { id: string; code: string; date: string; documents: number; status: string; ticket: string | null; message: string | null }[];
@@ -127,7 +129,7 @@ const empty: Snapshot = {
   evidence: [],
   drivers: [], routes: [], routeStops: [], vehicles: [], incidents: [],
   warehouses: [], warehouseStock: [], transfers: [],
-  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [], purchaseOrders: [], purchaseOrderLines: [], purchaseReturns: [], supplierRefunds: [], inventoryCounts: [], inventoryCountLines: [], clientAddresses: [], fiscalSeries: [], fiscalDocuments: [], fiscalSummaries: [], apiFactReady: false,
+  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [], purchaseOrders: [], purchaseOrderLines: [], purchaseReturns: [], supplierRefunds: [], inventoryCounts: [], inventoryCountLines: [], clientAddresses: [], fiscalSeries: [], fiscalDocuments: [], fiscalSummaries: [], carriers: [], transportGuides: [], apiFactReady: false,
   guaranteeTransactions: [],
   penaltyCharges: [],
   cashSessions: [],

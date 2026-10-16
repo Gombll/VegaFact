@@ -39,7 +39,7 @@ export type Props = {
   saving: boolean;
   documents: SavedDocument[];
   reload: () => Promise<void>;
-  clientAddresses: { id: string; client: string; label: string; address: string; contact: string; phone: string }[];
+  clientAddresses: { id: string; client: string; label: string; address: string; contact: string; phone: string; ubigeo: string }[];
   /** Electronic invoicing settings, shown in Configuración → Integraciones. */
   fiscal?: ReactNode;
   /** Penalties and guarantee settlement, shown in Cobros → Garantías. */

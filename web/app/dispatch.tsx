@@ -1,6 +1,6 @@
 'use client';
 import { useId, useState } from 'react';
-import { Truck, Users, History, CalendarClock, Car } from 'lucide-react';
+import { Truck, Users, History, CalendarClock, Car, Building2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -68,7 +68,7 @@ export function Dispatch({ state, command, saving, notice, openDeliveries }: { s
       <TabsList>
         <TabsTrigger value="rutas">Rutas</TabsTrigger>
         {can && <TabsTrigger value="reprogramar">Reprogramar</TabsTrigger>}
-        {can && <TabsTrigger value="flota">Vehículos y conductores</TabsTrigger>}
+        {can && <TabsTrigger value="flota">Flota y transportistas</TabsTrigger>}
       </TabsList>
     <TabsContent value="rutas">
     <section className="panel operation-panel"><header className="operation-panel-heading"><Truck aria-hidden="true" /><div><h2>Planificar el reparto</h2><p>Agrupa entregas programadas por conductor y vehículo. Selecciónalas en el orden de visita; el vehículo limita la cantidad de cilindros.</p></div></header>
@@ -83,7 +83,7 @@ export function Dispatch({ state, command, saving, notice, openDeliveries }: { s
           {!available.length && <p>No hay entregas pendientes sin ruta. Regístralas desde Entregas.</p>}
         </fieldset>
         <div className="form-actions"><Button type="submit" disabled={saving || !selected.length || !state.drivers.length || !activeVehicles.length || overCapacity}>Guardar ruta</Button><Button type="button" variant="outline" onClick={openDeliveries}>Ir a entregas</Button></div>
-        {!activeVehicles.length && <p className="info-note">Registra un vehículo activo en la pestaña Vehículos y conductores para planificar rutas.</p>}
+        {!activeVehicles.length && <p className="info-note">Registra un vehículo activo en la pestaña Flota y transportistas para planificar rutas.</p>}
       </form> : <p className="rental-charge-note">Consulta las rutas abajo. Administración y Almacén pueden planificar el reparto.</p>}
     </section>
 
@@ -136,6 +136,15 @@ export function Dispatch({ state, command, saving, notice, openDeliveries }: { s
     </section>}
 
     {can && <section className="panel operation-panel"><header className="operation-panel-heading"><Users aria-hidden="true" /><div><h2>Conductores</h2><p>Registra al responsable para asignarle rutas.</p></div></header><form className="record-form rental-charge-form" onSubmit={(e) => { void submit(e, 'Conductor'); }}><label htmlFor={id + '-name'}>Nombre<Input id={id + '-name'} name="name" maxLength={150} required disabled={saving} /></label><label htmlFor={id + '-doc'}>Documento<Input id={id + '-doc'} name="doc" minLength={6} maxLength={20} required disabled={saving} /></label><label htmlFor={id + '-license'}>Licencia<Input id={id + '-license'} name="license" maxLength={50} required disabled={saving} /></label><label htmlFor={id + '-phone'}>Teléfono<Input id={id + '-phone'} name="phone" type="tel" maxLength={30} disabled={saving} /></label><div className="form-actions"><Button disabled={saving} type="submit">Guardar conductor</Button></div></form><Table><TableHeader><TableRow><TableHead>Nombre</TableHead><TableHead>Documento</TableHead><TableHead>Licencia</TableHead><TableHead>Teléfono</TableHead></TableRow></TableHeader><TableBody>{state.drivers.map((d) => <TableRow key={d.id}><TableCell>{d.name}</TableCell><TableCell>{d.doc}</TableCell><TableCell>{d.license}</TableCell><TableCell>{d.phone || '—'}</TableCell></TableRow>)}{!state.drivers.length && <TableRow><TableCell colSpan={4}>Registra el primer conductor para planificar rutas.</TableCell></TableRow>}</TableBody></Table></section>}
+    {state.actions.includes('Transportista') && <section className="panel operation-panel"><header className="operation-panel-heading"><Building2 aria-hidden="true" /><div><h2>Transportistas contratados</h2><p>Para guías en transporte público: la empresa que traslada los bienes, con su RUC y su registro MTC.</p></div></header>
+      <form className="record-form rental-charge-form" onSubmit={(e) => { void submit(e, 'Transportista'); }}>
+        <label htmlFor={id + '-carrier-ruc'}>RUC<Input id={id + '-carrier-ruc'} name="ruc" inputMode="numeric" pattern="[0-9]{11}" maxLength={11} required disabled={saving} /></label>
+        <label htmlFor={id + '-carrier-name'}>Razón social<Input id={id + '-carrier-name'} name="name" maxLength={200} required disabled={saving} /></label>
+        <label htmlFor={id + '-carrier-mtc'}>Registro MTC<Input id={id + '-carrier-mtc'} name="mtc" maxLength={20} placeholder="Número de inscripción" disabled={saving} /></label>
+        <div className="form-actions"><Button disabled={saving} type="submit">Guardar transportista</Button></div>
+      </form>
+      <Table><TableHeader><TableRow><TableHead>RUC</TableHead><TableHead>Razón social</TableHead><TableHead>Registro MTC</TableHead><TableHead>Estado</TableHead><TableHead /></TableRow></TableHeader><TableBody>{state.carriers.map((c) => <TableRow key={c.id}><TableCell>{c.ruc}</TableCell><TableCell>{c.name}</TableCell><TableCell>{c.mtc || '—'}</TableCell><TableCell>{c.active ? 'Activo' : 'Inactivo'}</TableCell><TableCell><Button variant="outline" size="sm" disabled={saving} onClick={() => { void run('Transportista', { target: c.id }); }}>{c.active ? 'Desactivar' : 'Activar'}</Button></TableCell></TableRow>)}{!state.carriers.length && <TableRow><TableCell colSpan={5}>Registra a los transportistas que contratan para trasladar mercadería.</TableCell></TableRow>}</TableBody></Table>
+    </section>}
     </TabsContent>}
     </Tabs>
   </div>;

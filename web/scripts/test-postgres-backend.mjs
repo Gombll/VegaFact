@@ -12,6 +12,8 @@ import { PDFDocument } from 'pdf-lib';
 import { crc32, deflateSync } from 'node:zlib';
 import { createEvidence } from '../server/evidence.ts';
 import { buildReport } from '../server/reports.ts';
+import { suggestGuide } from '../server/transport-guides.ts';
+import { guidePdf } from '../server/guide-pdf.ts';
 import { previewFiscal, issueFiscal, followFiscal, fiscalFile, fiscalStatus, setFiscalCredentials, createSummary, followSummary } from '../server/fiscal.ts';
 import { createServer } from 'node:http';
 import { createCipheriv, generateKeyPairSync, randomBytes } from 'node:crypto';
@@ -529,6 +531,21 @@ try {
   await run('backend-a','Almacén',{name:'Depósito Norte'});
   st=await snapshot('backend-a');
   await assert.rejects(run('backend-a','Guía de remisión',{...guideBase,modality:'01',carrier:carrierId,originWarehouse:st.warehouses.find(w=>w.name==='Depósito Norte').id}),/dirección y el distrito/);
+  // Suggested guides come from what VegaFact already knows; nothing is saved.
+  const anyDelivery=st.ops.deliveries[0];
+  if(anyDelivery){
+    const fromDelivery=await context('backend-a',(db)=>suggestGuide(db,'delivery',anyDelivery.id));
+    assert.equal(fromDelivery.lines.length,1); assert.equal(fromDelivery.lines[0].code,anyDelivery.bottle); assert.equal(fromDelivery.reason,'13');
+  }
+  if(st.transfers[0]){
+    const fromTransfer=await context('backend-a',(db)=>suggestGuide(db,'transfer',st.transfers[0].id));
+    assert.deepEqual([fromTransfer.reason,fromTransfer.originWarehouse],['04',st.transfers[0].origin]);
+  }
+  await assert.rejects(context('backend-a',(db)=>suggestGuide(db,'sale','no-existe')),/inexistente/);
+  const guidePrint=await context('backend-a',(db)=>guidePdf(db,publicGuide.id));
+  const guideDoc=await PDFDocument.load(guidePrint.bytes);
+  assert.match(guideDoc.getTitle(),/borrador/);
+  if(process.env.VF_DUMP_GUIDE) writeFileSync(process.env.VF_DUMP_GUIDE,guidePrint.bytes);
   // Tenant isolation: another company sees none of it.
   st=await snapshot('backend-b');
   assert.deepEqual([st.carriers.length,st.transportGuides.length],[0,0]);

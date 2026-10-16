@@ -1,4 +1,5 @@
 'use client';
+import { UbigeoPicker } from '../ubigeo-picker';
 import { useId, useState } from 'react';
 import { balance } from '@/lib/operations';
 import { Button } from '@/components/ui/button';
@@ -77,7 +78,7 @@ function ClientDetail(ctx: HomeContext & { clientId: string; close: () => void }
       <p className="info-note">Dirección principal: {client.address || 'sin registrar'}. Las direcciones adicionales se sugieren al registrar alquileres y entregas.</p>
       {addresses.map((a) => (
         <div key={a.id} className="client-address">
-          <span><strong>{a.label}</strong> · {a.address}{a.contact ? ' · ' + a.contact : ''}{a.phone ? ' · ' + a.phone : ''}</span>
+          <span><strong>{a.label}</strong> · {a.address}{a.ubigeo ? ' · ubigeo ' + a.ubigeo : ' · sin distrito'}{a.contact ? ' · ' + a.contact : ''}{a.phone ? ' · ' + a.phone : ''}</span>
           {can('Quitar dirección') && <Button variant="outline" size="sm" disabled={saving} onClick={() => { void run('Quitar dirección', { target: a.id }); }}>Quitar</Button>}
         </div>
       ))}
@@ -85,6 +86,8 @@ function ClientDetail(ctx: HomeContext & { clientId: string; close: () => void }
         <form className="record-form" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; void run('Dirección de cliente', { ...Object.fromEntries(new FormData(form)), client: clientId }, form); }}>
           <label htmlFor={id + '-label'}>Nombre de la dirección<Input id={id + '-label'} name="label" maxLength={80} placeholder="Ej. Planta Ate" required disabled={saving} /></label>
           <label htmlFor={id + '-address'}>Dirección<Input id={id + '-address'} name="address" maxLength={500} required disabled={saving} /></label>
+          {/* Remounts after each new address so the district starts empty. */}
+          <UbigeoPicker key={addresses.length} disabled={saving} />
           <label htmlFor={id + '-contact'}>Contacto en el lugar<Input id={id + '-contact'} name="contact" maxLength={150} disabled={saving} /></label>
           <label htmlFor={id + '-phone'}>Teléfono<Input id={id + '-phone'} name="phone" type="tel" maxLength={30} disabled={saving} /></label>
           <div className="form-actions"><Button type="submit" disabled={saving}>Agregar dirección</Button></div>

@@ -692,3 +692,28 @@ option { color: var(--vf-ink); background: var(--vf-surface); }
 .quick-client-dialog { max-width: 560px; }
 .quick-client-form { grid-template-columns: 1fr; }
 @media (max-width: 560px) { .client-pick { flex-wrap: wrap; } }
+
+/* Dispatch guides. */
+.guide-start { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 4px 24px 18px; }
+.guide-start > label { flex: 1 1 260px; }
+.guide-start > [data-slot='button'] { flex: none; }
+.guide-form .record-form { gap: 18px; }
+.guide-group { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 18px; grid-column: 1 / -1; padding: 16px; border: 1px solid var(--vf-border); border-radius: var(--vf-radius-control); }
+.guide-group > legend { padding: 0 6px; font-size: 13px; font-weight: 700; }
+.guide-group--wide .guide-lines { grid-column: 1 / -1; }
+.guide-modality { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; grid-column: 1 / -1; }
+.guide-modality__option { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--vf-border-strong); border-radius: var(--vf-radius-control); cursor: pointer; }
+.guide-modality__option.is-selected { border-color: var(--vf-info-ink); background: var(--vf-info-bg); }
+.guide-modality__option span { display: grid; gap: 2px; }
+.guide-modality__option small { color: var(--vf-muted); font-size: 12px; }
+.guide-lines { display: grid; gap: 10px; }
+.guide-line { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(180px, 3fr) minmax(90px, 1fr) minmax(100px, 1fr) auto; gap: 10px; align-items: end; }
+.guide-warning { color: var(--vf-warning-ink); }
+.ubigeo-picker small, .guide-group label small { display: block; margin-top: 4px; font-size: 12px; color: var(--vf-muted); font-weight: 400; }
+.warehouse-edit { margin: 4px 0 16px; }
+.warehouse-edit > summary { cursor: pointer; color: var(--vf-link); font-size: 13px; font-weight: 600; }
+.warehouse-edit[open] > summary { margin-bottom: 12px; }
+@media (max-width: 700px) { .guide-line { grid-template-columns: 1fr 1fr; } .guide-line > label:nth-child(2) { grid-column: 1 / -1; } }
+.record-form .guide-modality__option { display: flex; flex-direction: row; align-items: flex-start; gap: 12px; }
+.record-form .guide-modality__option input[type='radio'] { margin-top: 3px; flex: none; width: 16px; height: 16px; }
+.row-actions .evidence-link { gap: 5px; }

@@ -8,7 +8,7 @@ import { limaDate } from '@/lib/dashboard';
 import type { Snapshot, Command } from './use-vega-state';
 
 const money = (n: number | string) => new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(Number(n));
-const typeName = (t: string) => (t === '01' ? 'Factura' : 'Boleta');
+const typeName = (t: string) => (t === '01' ? 'Factura' : t === '09' ? 'Guía de remisión' : 'Boleta');
 /** Plain-language state; a beta acceptance is not a production acceptance. */
 const statusLabel: Record<string, string> = {
   CREATED: 'Registrado en ApiFact, sin enviar',
@@ -159,11 +159,11 @@ export function FiscalSeries({ state, command, saving, notice }: { state: Snapsh
   };
   const used = (s: Snapshot['fiscalSeries'][number]) => state.fiscalDocuments.some((d) => d.type === s.type && d.series === s.series);
   return (
-    <section className="panel operation-panel"><header className="operation-panel-heading"><Hash aria-hidden="true" /><div><h2>Series de comprobantes electrónicos</h2><p>Facturas con serie F (F001) y boletas con serie B (B001). Si ya emitías con otro sistema, el siguiente número debe continuar el último usado; después de emitir ya no puede cambiar.</p></div></header>
+    <section className="panel operation-panel"><header className="operation-panel-heading"><Hash aria-hidden="true" /><div><h2>Series de comprobantes electrónicos</h2><p>Facturas con serie F (F001), boletas con serie B (B001) y guías de remisión con serie T (T001). Si ya emitías con otro sistema, el siguiente número debe continuar el último usado; después de emitir ya no puede cambiar.</p></div></header>
       {error && <p role="alert" className="rental-charge-error">{error}</p>}
       <form className="record-form" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; void run(Object.fromEntries(new FormData(form)), form); }}>
-        <label htmlFor={id + '-type'}>Tipo<select id={id + '-type'} name="type" required disabled={saving}><option value="01">Factura</option><option value="03">Boleta</option></select></label>
-        <label htmlFor={id + '-series'}>Serie<Input id={id + '-series'} name="series" maxLength={4} pattern="[FBfb][A-Za-z0-9]{3}" placeholder="F001" required disabled={saving} /></label>
+        <label htmlFor={id + '-type'}>Tipo<select id={id + '-type'} name="type" required disabled={saving}><option value="01">Factura</option><option value="03">Boleta</option><option value="09">Guía de remisión</option></select></label>
+        <label htmlFor={id + '-series'}>Serie<Input id={id + '-series'} name="series" maxLength={4} pattern="[FBTfbt][A-Za-z0-9]{3}" placeholder="F001" required disabled={saving} /></label>
         <label htmlFor={id + '-next'}>Siguiente número<Input id={id + '-next'} name="next" type="number" min={1} step={1} defaultValue={1} required disabled={saving} /></label>
         <div className="form-actions"><Button type="submit" disabled={saving}>Agregar serie</Button></div>
       </form>

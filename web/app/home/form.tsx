@@ -5,6 +5,7 @@ import { AddressSuggestions, addressListId } from '../address-suggestions';
 import { limaDate } from '@/lib/dashboard';
 import { BillingEditor } from '../billing-editor';
 import { QuickClient } from '../quick-client';
+import { UbigeoPicker } from '../ubigeo-picker';
 import { Checkbox } from '@/components/ui/checkbox';
 import { validRuc } from '@/lib/company';
 import { Button } from '@/components/ui/button';
@@ -110,6 +111,7 @@ export function HomeForm(ctx: HomeContext) {
               defaultValue: editingClient?.address,
               required: false,
             })}
+            <UbigeoPicker key={editingClient?.ubigeo ?? 'nuevo'} defaultValue={editingClient?.ubigeo ?? ''} />
             {field('email', 'Correo electrónico', 'email', {
               defaultValue: editingClient?.email,
               required: false,
@@ -134,6 +136,7 @@ export function HomeForm(ctx: HomeContext) {
               </select>
             </label>
             {field('capacity', 'Capacidad (ej. 10 m³)')}
+            {field('grossWeight', 'Peso lleno en kg (opcional, para guías)', 'number', { required: false, min: '0.1', step: '0.1' })}
             <label>
               Estado inicial
               <select name="state">

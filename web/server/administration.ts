@@ -59,9 +59,11 @@ export async function administrationCommand(ctx: CommandContext) {
       if (used && next !== Number(current.next_number)) throw new AppError('El correlativo ya no puede cambiar: la serie tiene comprobantes emitidos.');
       add('UPDATE fiscal_series SET next_number=?,active=? WHERE id=?', next, p.active === false || p.active === 'false' ? false : true, current.id);
     } else {
-      const type = choice(p.type, ['01', '03'], 'Tipo de comprobante'), series = s('series', 4).toUpperCase();
-      if (!new RegExp(`^${type === '01' ? 'F' : 'B'}[A-Z0-9]{3}$`).test(series))
-        throw new AppError(type === '01' ? 'La serie de facturas empieza con F y tiene 4 caracteres (ej. F001).' : 'La serie de boletas empieza con B y tiene 4 caracteres (ej. B001).');
+      const type = choice(p.type, ['01', '03', '09'], 'Tipo de comprobante'), series = s('series', 4).toUpperCase();
+      // Invoices F…, receipts B…, dispatch guides T….
+      const prefix = { '01': 'F', '03': 'B', '09': 'T' }[type], name = { '01': 'facturas', '03': 'boletas', '09': 'guías de remisión' }[type];
+      if (!new RegExp(`^${prefix}[A-Z0-9]{3}$`).test(series))
+        throw new AppError(`La serie de ${name} empieza con ${prefix} y tiene 4 caracteres (ej. ${prefix}001).`);
       if (await db.prepare('SELECT id FROM fiscal_series WHERE type=? AND series=?').bind(type, series).first()) throw new AppError('Esa serie ya está registrada.', 409);
       add('INSERT INTO fiscal_series (id,type,series,next_number) VALUES (?,?,?,?)', newId('SER'), type, series, next);
     }

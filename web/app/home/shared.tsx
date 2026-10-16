@@ -25,7 +25,7 @@ export const nav: [string, NavItem[]][] = [
     { label: 'Alquileres', icon: KeyRound, pages: [{ id: 'Alquileres', label: 'Alquileres' }] },
     { label: 'Botellas', icon: Cylinder, pages: [{ id: 'Botellas', label: 'Botellas' }] },
     // Deliveries and returns share one screen with its own tabs.
-    { label: 'Entregas', icon: Truck, pages: [{ id: 'Entregas', label: 'Entregas y devoluciones' }, { id: 'Reparto', label: 'Reparto' }], aliases: ['Devoluciones'] },
+    { label: 'Entregas', icon: Truck, pages: [{ id: 'Entregas', label: 'Entregas y devoluciones' }, { id: 'Reparto', label: 'Reparto' }, { id: 'Guias', label: 'Guías de remisión' }], aliases: ['Devoluciones'] },
     { label: 'Mantenimiento', icon: Wrench, pages: [{ id: 'Mantenimiento', label: 'Mantenimiento' }] },
   ]],
   ['INVENTARIO', [
@@ -38,7 +38,7 @@ export const nav: [string, NavItem[]][] = [
   ]],
 ];
 /** Pages without their own permission take it from the page they extend. */
-const pageAccess: Record<string, string> = { Comprobantes: 'Ventas', Anulaciones: 'Ventas', Cargos: 'Cobros' };
+const pageAccess: Record<string, string> = { Comprobantes: 'Ventas', Anulaciones: 'Ventas', Cargos: 'Cobros', Guias: 'Entregas' };
 export const pageVisible = (allowed: string[], id: string) => allowed.includes(pageAccess[id] ?? id);
 export const navItemOf = (page: string) => nav.flatMap(([, items]) => items).find((i) => i.pages.some((p) => p.id === page) || i.aliases?.includes(page));
 export const cash = (n: number) =>

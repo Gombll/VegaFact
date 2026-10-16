@@ -12,6 +12,8 @@ export type Bottle = {
   manufactured?: string;
   lastTest?: string;
   nextInspection?: string;
+  /** Full cylinder, kg. */
+  grossWeight?: number | null;
 };
 export type Client = {
   id?: string;
@@ -22,6 +24,7 @@ export type Client = {
   address?: string;
   email?: string;
   credit?: number;
+  ubigeo?: string;
 };
 export type Rental = {
   id: string;
@@ -52,6 +55,7 @@ export type Sale = {
 };
 export type Product = {
   gas?: string | null;
+  unitWeight?: number | null;
   taxCategory?: string;
   id: string;
   name: string;

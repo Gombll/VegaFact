@@ -83,6 +83,15 @@ export function RecordForm(ctx: ViewContext) {
               step="0.001"
               defaultValue={product?.minimum ?? 0}
             />
+            <Field
+              name="unitWeight"
+              label="Peso por unidad en kg (opcional, para guías)"
+              type="number"
+              min="0.001"
+              step="0.001"
+              required={false}
+              defaultValue={product?.unitWeight ?? ''}
+            />
             <label htmlFor="product-tax-category">
               Tratamiento del IGV (comprobante electrónico)
               <NativeSelect id="product-tax-category" name="taxCategory" defaultValue={product?.taxCategory ?? '10'}>
