@@ -5,6 +5,7 @@ import type { CommandContext, Row } from './command-context.ts';
 import { purchaseActions, purchaseCommand } from './purchases.ts';
 import { warehouseActions, warehouseCommand } from './warehouses.ts';
 import { dispatchActions, dispatchCommand } from './dispatch.ts';
+import { guideActions, guideCommand } from './transport-guides.ts';
 import { cashActions, cashCommand } from './cash-register.ts';
 import { catalogActions, catalogCommand } from './catalog.ts';
 import { salesActions, salesCommand } from './sales.ts';
@@ -74,6 +75,8 @@ export async function executeCommand(
   ];
   if (dispatchActions.includes(action)) {
     statements.push(...await dispatchCommand(db, actor, action, p));
+  } else if (guideActions.includes(action)) {
+    statements.push(...await guideCommand(db, actor, action, p));
   } else if (warehouseActions.includes(action)) {
     statements.push(...await warehouseCommand(db, actor, action, p));
   } else if (purchaseActions.includes(action)) {
@@ -92,6 +95,7 @@ export async function executeCommand(
       throw new AppError(
         'Abre una caja de hoy y registra el movimiento en efectivo con fecha de hoy.',
       );
+    if (message.includes('guide_history_immutable')) throw new AppError('Una guía no se modifica: anúlala y prepara una nueva.');
     if (message.includes('sale_has_fiscal_document')) throw new AppError('La venta tiene un comprobante electrónico: se corrige con una nota de crédito, no con una anulación interna.');
     if (message.includes('purchase_return_exceeds')) throw new AppError('La devolución supera lo recibido y no devuelto.');
     if (message.includes('supplier_refund_exceeds')) throw new AppError('El reembolso supera el saldo a favor de la empresa.');

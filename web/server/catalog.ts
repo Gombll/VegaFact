@@ -1,5 +1,14 @@
 import { AppError, cents, choice, newId, today } from './core.ts';
 import type { CommandContext } from './command-context.ts';
+import { ubigeoField } from './ubigeo.ts';
+
+/** Optional weight in kg: empty keeps it unknown. */
+export function weightField(value: unknown, label: string) {
+  if (value === undefined || value === null || value === '') return null;
+  const kg = Number(value);
+  if (!Number.isFinite(kg) || kg <= 0 || kg > 100000) throw new AppError(`${label}: ingresa un peso en kg mayor que cero.`);
+  return Math.round(kg * 1000) / 1000;
+}
 
 export const catalogActions: readonly string[] = ['Cliente', 'Dirección de cliente', 'Quitar dirección', 'Botella', 'Producto', 'Movimiento'];
 
@@ -11,13 +20,14 @@ export async function catalogCommand(ctx: CommandContext) {
     if (await db.prepare('SELECT id FROM client_address WHERE client_id=? AND lower(label)=lower(?) AND active').bind(client.id, label).first())
       throw new AppError('El cliente ya tiene una dirección con ese nombre.', 409);
     add(
-      'INSERT INTO client_address (id,client_id,label,address,contact,phone) VALUES (?,?,?,?,?,?)',
+      'INSERT INTO client_address (id,client_id,label,address,contact,phone,ubigeo) VALUES (?,?,?,?,?,?,?)',
       newId('DIR'),
       client.id,
       label,
       s('address', 500),
       s('contact', 150, true),
       s('phone', 30, true),
+      ubigeoField(p.ubigeo, 'Ubigeo de la dirección'),
     );
   } else if (action === 'Quitar dirección') {
     // Addresses are kept for history; removing one only hides it from new operations.
@@ -35,6 +45,8 @@ export async function catalogCommand(ctx: CommandContext) {
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       throw new AppError('Correo inválido.');
     const credit = cents(p.credit ?? 0, 'Límite de crédito');
+    // Forms that do not send the ubigeo keep the stored one.
+    const ubigeo = p.ubigeo === undefined ? null : ubigeoField(p.ubigeo, 'Ubigeo de la dirección');
     if (p.target) {
       const existing = await one(
         'SELECT id,doc FROM client WHERE id=?',
@@ -45,17 +57,18 @@ export async function catalogCommand(ctx: CommandContext) {
           'El documento de un cliente registrado no puede cambiar.',
         );
       add(
-        'UPDATE client SET name=?,contact=?,address=?,email=?,credit_cents=? WHERE id=?',
+        'UPDATE client SET name=?,contact=?,address=?,email=?,credit_cents=?,ubigeo=COALESCE(?,ubigeo) WHERE id=?',
         name,
         contact,
         address,
         email,
         credit,
+        ubigeo,
         s('target'),
       );
     } else
       add(
-        'INSERT INTO client (id,doc,name,contact,address,email,credit_cents) VALUES (?,?,?,?,?,?,?)',
+        'INSERT INTO client (id,doc,name,contact,address,email,credit_cents,ubigeo) VALUES (?,?,?,?,?,?,?,?)',
         doc,
         doc,
         name,
@@ -63,6 +76,7 @@ export async function catalogCommand(ctx: CommandContext) {
         address,
         email,
         credit,
+        ubigeo ?? '',
       );
   } else if (action === 'Botella') {
     const code = s('code', 60).toUpperCase(),
@@ -90,7 +104,7 @@ export async function catalogCommand(ctx: CommandContext) {
     if (lastTest && (lastTest > today() || lastTest >= next))
       throw new AppError('La última prueba debe ser pasada y anterior a la próxima.');
     add(
-      'INSERT INTO bottle (id,gas,symbol,capacity,state,location,date,serial,brand,owner,manufactured,last_test) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO bottle (id,gas,symbol,capacity,state,location,date,serial,brand,owner,manufactured,last_test,gross_weight_kg) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
       code,
       gas,
       symbols[gas],
@@ -107,6 +121,7 @@ export async function catalogCommand(ctx: CommandContext) {
       ),
       p.manufactured ? dt('manufactured') : '',
       lastTest,
+      weightField(p.grossWeight, 'Peso de la botella llena'),
     );
     log(
       code,
@@ -149,17 +164,18 @@ export async function catalogCommand(ctx: CommandContext) {
           'El gas de un producto existente no puede cambiar; registra otro producto.',
         );
       add(
-        'UPDATE product SET name=?,minimum=?,price_cents=?,gas=?,tax_category=? WHERE id=?',
+        'UPDATE product SET name=?,minimum=?,price_cents=?,gas=?,tax_category=?,unit_weight_kg=? WHERE id=?',
         s('name'),
         n('minimum'),
         m('price'),
         gas,
         p.taxCategory === undefined ? old.tax_category : taxCategory,
+        p.unitWeight === undefined ? old.unit_weight_kg : weightField(p.unitWeight, 'Peso por unidad'),
         old.id,
       );
     } else
       add(
-        'INSERT INTO product (id,name,unit,stock,minimum,price_cents,kind,gas,tax_category) VALUES (?,?,?,0,?,?,?,?,?)',
+        'INSERT INTO product (id,name,unit,stock,minimum,price_cents,kind,gas,tax_category,unit_weight_kg) VALUES (?,?,?,0,?,?,?,?,?,?)',
         code,
         s('name'),
         unit,
@@ -168,6 +184,7 @@ export async function catalogCommand(ctx: CommandContext) {
         kind,
         gas,
         taxCategory,
+        weightField(p.unitWeight, 'Peso por unidad'),
       );
   } else if (action === 'Movimiento') {
     const product = await one('SELECT * FROM product WHERE id=?', s('product'));

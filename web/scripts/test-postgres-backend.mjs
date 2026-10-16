@@ -492,6 +492,51 @@ try {
     await assert.rejects(admin.query("UPDATE vega.fiscal_document SET total_cents=1"),/fiscal_history_immutable|fiscal_document_totals/);
     assert.equal((await snapshot('backend-b')).fiscalDocuments.length,0);
   } finally { if(!e2e) await new Promise(r=>mock.close(r)); }
+
+  // Dispatch guides (draft): warehouse district, carriers, both transport modalities, immutability.
+  await assert.rejects(run('backend-a','Almacén',{target:'main',name:'Almacén principal',address:'Av. Argentina 1450',ubigeo:'999999'}),/no es un distrito/);
+  await run('backend-a','Almacén',{target:'main',name:'Almacén principal',address:'Av. Argentina 1450',ubigeo:'150101'});
+  await run('backend-a','Cliente',{target:'20100070970',doc:'20100070970',name:'Industrias Lima SAC',address:'Av. Colonial 1200',credit:0,ubigeo:'150131'});
+  st=await snapshot('backend-a');
+  assert.equal(st.warehouses.find(w=>w.id==='main').ubigeo,'150101');
+  assert.equal(st.clients.find(c=>c.doc==='20100070970').ubigeo,'150131');
+  await assert.rejects(run('backend-a','Transportista',{ruc:'20100070971',name:'Mal RUC'}),/RUC del transportista/);
+  await run('backend-a','Transportista',{ruc:'20131312955',name:'Transportes del Sur SAC',mtc:'15m21028201e'});
+  await assert.rejects(run('backend-a','Transportista',{ruc:'20131312955',name:'Duplicado'}),/ya está registrado/);
+  st=await snapshot('backend-a');
+  const carrierId=st.carriers[0].id; assert.equal(st.carriers[0].mtc,'15M21028201E');
+  await run('backend-a','Vehículo',{plate:'GRE 001',description:'Camión de reparto',capacity:20});
+  st=await snapshot('backend-a');
+  const guideVehicle=st.vehicles.find(v=>v.plate==='GRE001').id;
+  const guideBase={source:'manual',reason:'01',startDate:today(),recipientDoc:'20100070970',recipientName:'Industrias Lima SAC',originWarehouse:'main',destinationAddress:'Av. Colonial 1200',destinationUbigeo:'150131',grossWeight:'68.5',packages:1,lines:[{code:'OX-1001',description:'Cilindro de oxígeno 10 m³',quantity:1,unit:'NIU'}]};
+  await assert.rejects(run('backend-a','Guía de remisión',{...guideBase,modality:'02',vehicle:guideVehicle,driver:driverId,destinationUbigeo:'000000'}),/elige el distrito/);
+  await assert.rejects(run('backend-a','Guía de remisión',{...guideBase,modality:'01'}),/transportista activo/);
+  await assert.rejects(run('backend-a','Guía de remisión',{...guideBase,modality:'02',vehicle:guideVehicle,driver:driverId,reason:'13'}),/Detalle del motivo/);
+  await assert.rejects(run('backend-a','Guía de remisión',{...guideBase,modality:'02',vehicle:guideVehicle,driver:driverId,grossWeight:''}),/peso bruto/);
+  await run('backend-a','Guía de remisión',{...guideBase,modality:'02',vehicle:guideVehicle,driver:driverId});
+  await run('backend-a','Guía de remisión',{...guideBase,modality:'01',carrier:carrierId,reason:'13',reasonNote:'Préstamo de cilindros'});
+  st=await snapshot('backend-a');
+  const [publicGuide,privateGuide]=st.transportGuides;
+  assert.deepEqual([privateGuide.modality,privateGuide.plate,privateGuide.driver,privateGuide.status,Number(privateGuide.weight)],['02','GRE001','Jorge Ramos','Borrador',68.5]);
+  assert.deepEqual([publicGuide.modality,publicGuide.carrier,publicGuide.plate,publicGuide.originUbigeo],['01','Transportes del Sur SAC','','150101']);
+  await assert.rejects(admin.query("UPDATE vega.transport_guide SET gross_weight_kg=1 WHERE company_id='backend-a'"),/guide_history_immutable/);
+  await assert.rejects(admin.query("DELETE FROM vega.transport_guide WHERE company_id='backend-a'"),/guide_history_immutable/);
+  await run('backend-a','Anular guía',{target:privateGuide.id,reason:'Peso mal registrado'});
+  await assert.rejects(run('backend-a','Anular guía',{target:privateGuide.id,reason:'Otra vez'}),/en borrador/);
+  st=await snapshot('backend-a');
+  assert.equal(st.transportGuides.find(g=>g.id===privateGuide.id).status,'Anulada');
+  // Without the warehouse address the guide cannot leave from it.
+  await run('backend-a','Almacén',{name:'Depósito Norte'});
+  st=await snapshot('backend-a');
+  await assert.rejects(run('backend-a','Guía de remisión',{...guideBase,modality:'01',carrier:carrierId,originWarehouse:st.warehouses.find(w=>w.name==='Depósito Norte').id}),/dirección y el distrito/);
+  // Tenant isolation: another company sees none of it.
+  st=await snapshot('backend-b');
+  assert.deepEqual([st.carriers.length,st.transportGuides.length],[0,0]);
+  await run('backend-a','Transportista',{target:carrierId});
+  st=await snapshot('backend-a');
+  assert.equal(st.carriers[0].active,false);
+  await assert.rejects(run('backend-a','Guía de remisión',{...guideBase,modality:'01',carrier:carrierId}),/transportista activo/);
+
   // Pool reuse must never retain the previous tenant context.
   const connection=await runtime.connect();
   try { assert.equal((await connection.query('SELECT count(*) AS n FROM vega.sale')).rows[0].n,'0'); }

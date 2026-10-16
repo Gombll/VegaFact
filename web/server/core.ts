@@ -141,6 +141,9 @@ const permissions: Record<string, string[]> = {
   Vehículo: ['Almacenero'],
   'Incidencia de entrega': ['Almacenero'],
   'Reprogramar entrega': ['Almacenero'],
+  Transportista: ['Almacenero'],
+  'Guía de remisión': ['Almacenero', 'Vendedor'],
+  'Anular guía': ['Almacenero'],
   Almacén: [],
   'Transferencia de stock': ['Almacenero'],
   'Conteo físico': ['Almacenero'],
@@ -211,10 +214,10 @@ export async function readState(db: Database, actor: Actor) {
       .join(' AND ') || 'true';
   const queries = [
     "SELECT *,next_sale AS nextSale FROM company_settings WHERE id='main'",
-    'SELECT b.*,b.last_test AS lastTest,b.next_inspection AS nextInspection FROM bottle b ORDER BY b.id',
+    'SELECT b.*,b.last_test AS lastTest,b.next_inspection AS nextInspection,b.gross_weight_kg AS grossWeight FROM bottle b ORDER BY b.id',
     finance
-      ? 'SELECT id,doc,name,contact,address,email,credit_cents/100.0 AS credit,0 AS debt FROM client ORDER BY name'
-      : 'SELECT id,doc,name,contact,address,0 AS debt FROM client ORDER BY name',
+      ? 'SELECT id,doc,name,contact,address,ubigeo,email,credit_cents/100.0 AS credit,0 AS debt FROM client ORDER BY name'
+      : 'SELECT id,doc,name,contact,address,ubigeo,0 AS debt FROM client ORDER BY name',
     `SELECT r.id,c.name AS client,c.id AS clientId,r.bottle_id AS bottle,r.contract_id AS contract,r.start_date AS start,r.end_date AS end,CASE WHEN r.state='Activo' AND r.end_date<date('now','-5 hours') THEN 'Vencido' ELSE r.state END AS state,${finance ? 'r.rate_cents/100.0' : '0'} AS rate,r.period,r.address,r.conditions FROM rental r JOIN client c ON c.id=r.client_id ORDER BY r.start_date DESC`,
     finance
       ? 'SELECT s.id,c.name AS client,c.id AS clientId,s.concept,s.total_cents/100.0 AS total,s.state,s.date,s.subtotal_cents/100.0 AS subtotal,s.tax_cents/100.0 AS tax,s.electronic_status AS electronic FROM sale s JOIN client c ON c.id=s.client_id ORDER BY s.date DESC'
@@ -222,7 +225,7 @@ export async function readState(db: Database, actor: Actor) {
     finance
       ? 'SELECT q.id,c.name AS client,c.id AS clientId,q.concept,q.total_cents/100.0 AS total,q.state,q.date,q.sale_id AS saleId FROM quote q JOIN client c ON c.id=q.client_id ORDER BY q.date DESC'
       : 'SELECT id FROM quote WHERE 0',
-    'SELECT id,name,unit,stock,minimum,price_cents/100.0 AS price,kind,gas,tax_category AS taxCategory FROM product ORDER BY name',
+    'SELECT id,name,unit,stock,minimum,price_cents/100.0 AS price,kind,gas,tax_category AS taxCategory,unit_weight_kg AS unitWeight FROM product ORDER BY name',
     'SELECT id,date,product_id AS item,type,quantity,balance,reference FROM movement ORDER BY date DESC,rowid DESC',
     finance
       ? 'SELECT p.id,p.date,p.sale_id AS sale,c.name AS client,p.amount_cents/100.0 AS amount,p.method,p.reference FROM payment p JOIN client c ON c.id=p.client_id ORDER BY p.date DESC'
@@ -267,7 +270,7 @@ export async function readState(db: Database, actor: Actor) {
     purchasing ? "SELECT p.id,p.supplier_id AS supplierId,s.name AS supplier,p.reference,p.date,p.due_date AS due,p.state,p.note,p.cancel_reason AS cancelReason,p.subtotal_cents/100.0 AS subtotal,p.tax_cents/100.0 AS tax,p.total_cents/100.0 AS total,COALESCE((SELECT SUM(amount_cents) FROM purchase_payment WHERE purchase_id=p.id),0)/100.0 AS paid,COALESCE((SELECT SUM(total_cents) FROM purchase_return WHERE purchase_id=p.id),0)/100.0 AS returned,COALESCE((SELECT SUM(amount_cents) FROM supplier_refund WHERE purchase_id=p.id),0)/100.0 AS refunded,p.order_id AS orderId FROM purchase p JOIN supplier s ON s.id=p.supplier_id ORDER BY p.date DESC,p.rowid DESC" : 'SELECT id FROM purchase WHERE 0',
     purchasing ? 'SELECT pl.id,pl.purchase_id AS purchase,pl.product_id AS product,pl.description,pl.quantity,pl.price_cents/100.0 AS price,pl.total_cents/100.0 AS total,pl.order_line_id AS orderLine,COALESCE((SELECT SUM(quantity) FROM purchase_return_line WHERE purchase_line_id=pl.id),0) AS returned FROM purchase_line pl ORDER BY pl.rowid' : 'SELECT id FROM purchase_line WHERE 0',
     purchasing ? 'SELECT id,purchase_id AS purchase,amount_cents/100.0 AS amount,date,method,reference FROM purchase_payment ORDER BY date DESC,rowid DESC' : 'SELECT id FROM purchase_payment WHERE 0',
-    'SELECT id,name,address FROM warehouse ORDER BY CASE WHEN id=\'main\' THEN 0 ELSE 1 END,name',
+    'SELECT id,name,address,ubigeo FROM warehouse ORDER BY CASE WHEN id=\'main\' THEN 0 ELSE 1 END,name',
     'SELECT warehouse_id AS warehouse,product_id AS product,quantity FROM warehouse_stock ORDER BY warehouse_id,product_id',
     'SELECT t.id,t.origin_id AS origin,t.destination_id AS destination,t.product_id AS product,t.quantity,t.date,t.note,u.name AS actor FROM stock_transfer t JOIN app_user u ON u.id=t.actor_id ORDER BY t.rowid DESC',
     'SELECT id,name,doc,phone,license FROM driver ORDER BY name',
@@ -282,7 +285,7 @@ export async function readState(db: Database, actor: Actor) {
     purchasing ? 'SELECT id,purchase_id AS purchase,amount_cents/100.0 AS amount,date,method,reference FROM supplier_refund ORDER BY rowid DESC' : 'SELECT id FROM supplier_refund WHERE 0',
     'SELECT c.id,c.warehouse_id AS warehouse,c.date,c.note,c.created_at AS created,u.name AS actor FROM inventory_count c JOIN app_user u ON u.id=c.actor_id ORDER BY c.rowid DESC',
     'SELECT id,count_id AS "count",product_id AS product,expected,counted,difference FROM inventory_count_line ORDER BY rowid',
-    'SELECT id,client_id AS client,label,address,contact,phone FROM client_address WHERE active ORDER BY rowid',
+    'SELECT id,client_id AS client,label,address,contact,phone,ubigeo FROM client_address WHERE active ORDER BY rowid',
     finance ? 'SELECT id,type,series,next_number AS next,active FROM fiscal_series ORDER BY type,series' : 'SELECT id FROM fiscal_series WHERE false',
     finance
       ? "SELECT id,sale_id AS sale,type,series,number,issue_date AS date,customer_doc AS customerDoc,customer_name AS customer,total_cents/100.0 AS total,status,response->>'message' AS message,updated_at AS updated FROM fiscal_document ORDER BY rowid DESC"
@@ -290,6 +293,8 @@ export async function readState(db: Database, actor: Actor) {
     finance
       ? "SELECT id,code,reference_date AS date,cardinality(documents) AS documents,status,ticket,COALESCE(response->'response'->>'description',response->>'message') AS message FROM fiscal_summary ORDER BY rowid DESC"
       : 'SELECT id FROM fiscal_summary WHERE false',
+    'SELECT id,ruc,name,mtc,active FROM carrier ORDER BY active DESC,name',
+    "SELECT id,status,source_kind AS source,source_id AS sourceId,sale_id AS sale,issue_date AS date,start_date AS start,reason,reason_note AS reasonNote,modality,recipient_doc AS recipientDoc,recipient_name AS recipient,origin_address AS origin,origin_ubigeo AS originUbigeo,destination_address AS destination,destination_ubigeo AS destinationUbigeo,carrier_name AS carrier,vehicle_plate AS plate,driver_name AS driver,gross_weight_kg AS weight,packages,jsonb_array_length(lines) AS items,cancel_reason AS cancelReason FROM transport_guide ORDER BY rowid DESC LIMIT 500",
   ];
   const r = await db.batch(queries.map((q) => db.prepare(q)));
   const company = r[0].results[0] as Record<string, unknown>;
@@ -356,6 +361,8 @@ export async function readState(db: Database, actor: Actor) {
     fiscalSeries: r[43].results,
     fiscalDocuments: r[44].results,
     fiscalSummaries: r[45].results,
+    carriers: r[46].results,
+    transportGuides: r[47].results,
     // Shown in the interface only: issuing requires an ApiFact issuer linked to this company.
     apiFactReady: Boolean(process.env.APIFACT_BASE_URL && process.env.APIFACT_ENCRYPTION_KEY),
   };

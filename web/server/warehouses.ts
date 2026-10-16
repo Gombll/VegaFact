@@ -1,5 +1,6 @@
 import { AppError, text, number, date, newId, today } from './core.ts';
 import type { Actor, Database, Statement } from './core.ts';
+import { ubigeoField } from './ubigeo.ts';
 
 export const warehouseActions: readonly string[] = ['Almacén', 'Transferencia de stock', 'Conteo físico'];
 
@@ -16,8 +17,16 @@ export async function chosenWarehouse(db: Database, value: unknown) {
 export async function warehouseCommand(db: Database, actor: Actor, action: string, data: Record<string, unknown>): Promise<Statement[]> {
   if (action === 'Almacén') {
     const name = text(data.name, 'Nombre', 150), address = text(data.address ?? '', 'Dirección', 500, true);
+    const ubigeo = ubigeoField(data.ubigeo, 'Ubigeo del almacén');
+    // With a target, updates an existing warehouse: guides need its address and district.
+    if (data.target) {
+      const id = text(data.target, 'Almacén', 100);
+      if (!await db.prepare('SELECT id FROM warehouse WHERE id=?').bind(id).first()) throw new AppError('Almacén inexistente.', 404);
+      if (await db.prepare('SELECT id FROM warehouse WHERE lower(name)=lower(?) AND id<>?').bind(name, id).first()) throw new AppError('Ya existe un almacén con ese nombre.', 409);
+      return [db.prepare('UPDATE warehouse SET name=?,address=?,ubigeo=? WHERE id=?').bind(name, address, ubigeo, id)];
+    }
     if (await db.prepare('SELECT id FROM warehouse WHERE lower(name)=lower(?)').bind(name).first()) throw new AppError('Ya existe un almacén con ese nombre.', 409);
-    return [db.prepare('INSERT INTO warehouse (id,name,address) VALUES (?,?,?)').bind(newId('ALM'), name, address)];
+    return [db.prepare('INSERT INTO warehouse (id,name,address,ubigeo) VALUES (?,?,?,?)').bind(newId('ALM'), name, address, ubigeo)];
   }
   if (action === 'Conteo físico') return physicalCount(db, actor, data);
   const origin = text(data.origin, 'Origen', 100), destination = text(data.destination, 'Destino', 100), product = text(data.product, 'Producto', 100);
