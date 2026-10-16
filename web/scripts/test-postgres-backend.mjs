@@ -14,6 +14,7 @@ import { createEvidence } from '../server/evidence.ts';
 import { buildReport } from '../server/reports.ts';
 import { suggestGuide } from '../server/transport-guides.ts';
 import { guidePdf } from '../server/guide-pdf.ts';
+import { issueGuide, followGuide, guideFile, setSunatApiCredentials } from '../server/guide-emission.ts';
 import { previewFiscal, issueFiscal, followFiscal, fiscalFile, fiscalStatus, setFiscalCredentials, createSummary, followSummary } from '../server/fiscal.ts';
 import { createServer } from 'node:http';
 import { createCipheriv, generateKeyPairSync, randomBytes } from 'node:crypto';
@@ -367,7 +368,7 @@ try {
       if(dropNext){ dropNext=false; return req.socket.destroy(); }
       return send(201,created);
     }
-    if(req.method==='GET'&&url.pathname==='/v1/issuer/capabilities') return send(200,{mode:'beta',productionEnabled:false,credentialsConfigured:certified,canAttemptBetaSubmission:certified,unsupported:['production']});
+    if(req.method==='GET'&&url.pathname==='/v1/issuer/capabilities') return send(200,{mode:'beta',productionEnabled:false,credentialsConfigured:certified,canSubmit:certified,environment:'beta',unsupported:['production']});
     if(req.method==='PUT'&&url.pathname==='/v1/issuer/credentials'){ if(body.solUser!=='MODDATOS'||!body.certificatePem.includes('BEGIN CERTIFICATE')) return send(400,{message:'Certificado o clave privada inválidos'}); certified=true; return send(200,{configured:true,environment:'beta',expiresAt:'2027-01-01T00:00:00.000Z'}); }
     const sum=url.pathname.match(/^\/v1\/summaries(?:\/([^/]+)(\/submit|\/refresh)?)?$/);
     if(sum&&req.method==='POST'&&!sum[1]){ const key=req.headers['idempotency-key']; if(summaryKeys.has(key)) return send(201,{...summaries.get(summaryKeys.get(key)),replayed:true});
@@ -376,13 +377,13 @@ try {
     if(sum&&sum[1]){ const s=summaries.get(sum[1]); if(!s) return send(404,{message:'Resumen no encontrado'});
       if(sum[2]&&body?.confirmBeta!==true) return send(400,{code:'VALIDATION_ERROR',errors:[{field:'confirmBeta',message:'Invalid input: expected true'}]});
       if(sum[2]==='/submit'){ s.status='PENDING'; s.ticket='T-'+s.code; }
-      if(sum[2]==='/refresh'){ s.status='BETA_ACCEPTED'; s.response={code:'0',description:'El Resumen diario ha sido aceptado'}; for(const id of s.documentIds) remoteDocs.get(id).status='BETA_ACCEPTED'; }
+      if(sum[2]==='/refresh'){ s.status='ACCEPTED'; s.response={code:'0',description:'El Resumen diario ha sido aceptado'}; for(const id of s.documentIds) remoteDocs.get(id).status='ACCEPTED'; }
       return send(200,s); }
     if(doc){ const d=remoteDocs.get(doc[1]); if(!d) return send(404,{message:'Not found'});
       if(doc[2]==='/submit'&&body?.confirmBeta!==true) return send(400,{statusCode:400,code:'VALIDATION_ERROR',errors:[{field:'confirmBeta',message:'Invalid input: expected true'}]});
-      if(doc[2]==='/submit'){ d.status='BETA_ACCEPTED'; d.response={code:'0',description:'La Factura ha sido aceptada'}; return send(200,d); }
+      if(doc[2]==='/submit'){ d.status='ACCEPTED'; d.response={code:'0',description:'La Factura ha sido aceptada'}; return send(200,d); }
       if(doc[3]==='xml') return send(200,'<Invoice/>','application/xml');
-      if(doc[3]==='cdr') return d.status==='BETA_ACCEPTED'?send(200,'CDR','application/zip'):send(404,{message:'Sin CDR'});
+      if(doc[3]==='cdr') return d.status==='ACCEPTED'?send(200,'CDR','application/zip'):send(404,{message:'Sin CDR'});
       return send(200,d); }
     send(404,{message:'Not found'});
   });
@@ -427,8 +428,8 @@ try {
     rmSync(certDir,{recursive:true,force:true});
     if(!e2e){
     const sent=await context('backend-a',(db,actor)=>followFiscal(db,actor,{document:issued.id},'submit'));
-    assert.equal(sent.status,'BETA_ACCEPTED');
-    assert.equal((await context('backend-a',(db,actor)=>followFiscal(db,actor,{document:issued.id},'refresh'))).status,'BETA_ACCEPTED');
+    assert.equal(sent.status,'ACCEPTED');
+    assert.equal((await context('backend-a',(db,actor)=>followFiscal(db,actor,{document:issued.id},'refresh'))).status,'ACCEPTED');
     const xml=await context('backend-a',(db,actor)=>fiscalFile(db,actor,issued.id,'xml'));
     assert.equal(new TextDecoder().decode(xml.bytes),'<Invoice/>');
     assert.equal(xml.filename,'F001-100-xml.xml');
@@ -485,9 +486,9 @@ try {
     assert.deepEqual([st.fiscalSummaries[0].code.startsWith('RC-'),st.fiscalSummaries[0].documents],[true,1]);
     assert.equal((await fiscal((db,actor,i)=>followSummary(db,actor,i,'refresh'),{summary:summary.id})).status,'CREATED');
     assert.equal((await fiscal((db,actor,i)=>followSummary(db,actor,i,'submit'),{summary:summary.id})).status,'PENDING');
-    assert.equal((await fiscal((db,actor,i)=>followSummary(db,actor,i,'refresh'),{summary:summary.id})).status,'BETA_ACCEPTED');
+    assert.equal((await fiscal((db,actor,i)=>followSummary(db,actor,i,'refresh'),{summary:summary.id})).status,'ACCEPTED');
     st=await snapshot('backend-a');
-    assert.equal(st.fiscalDocuments.find(x=>x.id===receipt.id).status,'BETA_ACCEPTED');
+    assert.equal(st.fiscalDocuments.find(x=>x.id===receipt.id).status,'ACCEPTED');
     assert.equal(st.fiscalSummaries[0].ticket,'T-'+st.fiscalSummaries[0].code);
     await assert.rejects(admin.query("DELETE FROM vega.fiscal_summary WHERE company_id='backend-a'"),/fiscal_history_immutable/);
     await assert.rejects(admin.query("UPDATE vega.fiscal_summary SET documents='{}' WHERE company_id='backend-a'"),/fiscal_history_immutable/);
@@ -553,6 +554,109 @@ try {
   st=await snapshot('backend-a');
   assert.equal(st.carriers[0].active,false);
   await assert.rejects(run('backend-a','Guía de remisión',{...guideBase,modality:'01',carrier:carrierId}),/transportista activo/);
+
+  // Electronic guides through a simulated ApiFact: numbering from the T series, adoption after a lost
+  // answer, GRE disabled by the operator, ticket flow, driver names and immutability of issued guides.
+  if(!e2e){
+    const despatches=new Map(), despatchKeys=new Map(); let greEnabled=false, dropGuide=false, apiCredentials=null;
+    const greMock=createServer(async(req,res)=>{
+      const send=(status,body,type='application/json')=>{ res.writeHead(status,{'content-type':type}); res.end(type==='application/json'?JSON.stringify(body):body); };
+      if(req.headers['x-api-key']!==apiKey) return send(401,{message:'Unauthorized'});
+      let raw=''; for await(const chunk of req) raw+=chunk; const body=raw?JSON.parse(raw):null;
+      const url=new URL(req.url,'http://x'), one=url.pathname.match(/^\/v1\/despatches\/([^/]+)(\/submit|\/refresh|\/files\/(xml|unsigned-xml|cdr))?$/);
+      if(req.method==='GET'&&url.pathname==='/v1/issuer/capabilities') return send(200,{mode:'production',environment:'production',canSubmit:true,credentialsConfigured:true,productionEnabled:true,despatches:{enabled:greEnabled,apiCredentialsConfigured:!!apiCredentials,canSubmit:greEnabled&&!!apiCredentials},unsupported:[]});
+      if(req.method==='PUT'&&url.pathname==='/v1/issuer/sunat-api-credentials'){ apiCredentials=body; return send(200,{configured:true,clientId:body.clientId}); }
+      if(req.method==='GET'&&url.pathname==='/v1/despatches') return send(200,{data:[...despatches.values()].filter(d=>d.externalReference===url.searchParams.get('externalReference')),limit:1,offset:0});
+      if(req.method==='POST'&&url.pathname==='/v1/despatches'){
+        const key=req.headers['idempotency-key']; if(despatchKeys.has(key)) return send(201,{...despatches.get(despatchKeys.get(key)),replayed:true});
+        if(body.reason.code==='03'||!/^T\d{3}$/.test(body.series)) return send(422,{statusCode:422,code:'VALIDATION_ERROR',errors:[{field:'reason.code',message:'Invalid option'}]});
+        if([...despatches.values()].some(d=>d.series===body.series&&d.number===body.number)) return send(409,{code:'DESPATCH_NUMBER_USED',message:'Esa serie y número ya existen para este emisor'});
+        const d={id:randomUUID(),type:'09',series:body.series,number:body.number,externalReference:body.externalReference,issueDate:body.issueDate,status:'CREATED',ticket:null,response:null,qrLink:null,data:body};
+        despatches.set(d.id,d); despatchKeys.set(key,d.id);
+        if(dropGuide){ dropGuide=false; return req.socket.destroy(); }
+        return send(201,{...d,replayed:false});
+      }
+      if(one){ const d=despatches.get(one[1]); if(!d) return send(404,{message:'Guía de remisión no encontrada'});
+        if((one[2]==='/submit'||one[2]==='/refresh')&&body?.confirmEnvironment!=='production') return send(409,{code:'ENVIRONMENT_MISMATCH',message:'Entorno distinto'});
+        if(one[2]==='/submit'){ if(!greEnabled) return send(503,{statusCode:503,code:'GRE_TRANSPORT_DISABLED',message:'La emisión de guías no está habilitada'}); d.status='PENDING'; d.ticket='ticket-'+d.number; d.response={code:'TICKET',description:'SUNAT recibió la guía'}; return send(200,d); }
+        if(one[2]==='/refresh'){ d.status='ACCEPTED'; d.response={code:'0',description:'La Guia numero '+d.series+'-'+d.number+', ha sido aceptada'}; d.qrLink='https://e-factura.sunat.gob.pe/v1/contribuyente/gre/comprobantes/descargaqr?hashqr='+d.number; return send(200,d); }
+        if(one[3]==='unsigned-xml') return send(200,'<DespatchAdvice/>','application/xml');
+        if(one[3]==='xml') return d.ticket?send(200,'<DespatchAdvice signed="1"/>','application/xml'):send(404,{message:'Archivo no disponible'});
+        if(one[3]==='cdr') return d.status==='ACCEPTED'?send(200,'CDR','application/zip'):send(404,{message:'Archivo no disponible'});
+        return send(200,d); }
+      send(404,{message:'Not found'});
+    });
+    await new Promise(r=>greMock.listen(0,'127.0.0.1',r));
+    process.env.APIFACT_BASE_URL='http://127.0.0.1:'+greMock.address().port+'/';
+    try {
+      const gre=(fn,input)=>context('backend-a',(db,actor)=>fn(db,actor,input));
+      await assert.rejects(gre(issueGuide,{guide:publicGuide.id}),/serie de guías/);
+      await run('backend-a','Serie fiscal',{type:'09',series:'T001',next:1});
+      await assert.rejects(run('backend-a','Guía de remisión',{...guideBase,modality:'01',carrier:'x',reason:'03'}),/motivo/);
+      // The answer is lost after ApiFact registered the guide: the next attempt adopts it, without a second number.
+      dropGuide=true;
+      await assert.rejects(gre(issueGuide,{guide:publicGuide.id}),/No se pudo conectar/);
+      assert.equal((await snapshot('backend-a')).transportGuides.find(g=>g.id===publicGuide.id).status,'Borrador');
+      const issuedGuide=await gre(issueGuide,{guide:publicGuide.id});
+      assert.deepEqual([issuedGuide.series,issuedGuide.number,issuedGuide.status],['T001',1,'CREATED']);
+      assert.equal(despatches.size,1);
+      assert.deepEqual(await gre(issueGuide,{guide:publicGuide.id}),{id:publicGuide.id,series:'T001',number:1,status:'CREATED'});
+      st=await snapshot('backend-a');
+      const issuedRow=st.transportGuides.find(g=>g.id===publicGuide.id);
+      assert.deepEqual([issuedRow.status,issuedRow.series,issuedRow.number,issuedRow.sunatStatus,issuedRow.issuedOn],['Emitida','T001',1,'CREATED',today()]);
+      assert.equal(st.fiscalSeries.find(s=>s.series==='T001').next,2);
+      await assert.rejects(run('backend-a','Serie fiscal',{target:st.fiscalSeries.find(s=>s.series==='T001').id,next:9}),/ya no puede cambiar/);
+      const sentBody=[...despatches.values()][0].data;
+      assert.deepEqual([sentBody.externalReference,sentBody.reason.code,sentBody.reason.description,sentBody.transport.mode,sentBody.transport.carrier.mtcRegistration,sentBody.grossWeight.value,sentBody.lines[0].unitCode],[publicGuide.id,'13','Préstamo de cilindros','01','15M21028201E','68.5','NIU']);
+      // An issued guide keeps its number and content; it cannot go back to draft or be cancelled from VegaFact.
+      await assert.rejects(admin.query("UPDATE vega.transport_guide SET number=5 WHERE company_id='backend-a' AND id=$1",[publicGuide.id]),/guide_history_immutable/);
+      await assert.rejects(admin.query("UPDATE vega.transport_guide SET status='Borrador',apifact_id=NULL WHERE company_id='backend-a' AND id=$1",[publicGuide.id]),/guide_history_immutable/);
+      await assert.rejects(run('backend-a','Anular guía',{target:publicGuide.id,reason:'Error'}),/en borrador/);
+      assert.match(new TextDecoder().decode((await context('backend-a',(db,actor)=>guideFile(db,actor,publicGuide.id,'xml'))).bytes),/DespatchAdvice/);
+      await assert.rejects(context('backend-a',(db,actor)=>guideFile(db,actor,publicGuide.id,'cdr')),/constancia/);
+      // GRE disabled by ApiFact's operator: nothing is sent and the guide waits with its number.
+      await assert.rejects(gre((db,actor,i)=>followGuide(db,actor,i,'submit'),{guide:publicGuide.id}),/no envía guías/);
+      assert.equal((await snapshot('backend-a')).transportGuides.find(g=>g.id===publicGuide.id).sunatStatus,'CREATED');
+      let status=await context('backend-a',(db,actor)=>fiscalStatus(db,actor));
+      assert.deepEqual(status.guides,{enabled:false,apiCredentialsConfigured:false,canSubmit:false});
+      await assert.rejects(gre(setSunatApiCredentials,{clientId:'x',clientSecret:'secreto-123'}),/client_id/);
+      await gre(setSunatApiCredentials,{clientId:'client-0001-abcd',clientSecret:'secreto-123'});
+      assert.equal(apiCredentials.clientSecret,'secreto-123');
+      greEnabled=true;
+      status=await context('backend-a',(db,actor)=>fiscalStatus(db,actor));
+      assert.deepEqual([status.environment,status.guides.canSubmit],['production',true]);
+      assert.equal((await gre((db,actor,i)=>followGuide(db,actor,i,'submit'),{guide:publicGuide.id})).status,'PENDING');
+      await assert.rejects(gre((db,actor,i)=>followGuide(db,actor,i,'submit'),{guide:publicGuide.id}),/ya fue enviada/);
+      assert.equal((await gre((db,actor,i)=>followGuide(db,actor,i,'refresh'),{guide:publicGuide.id})).status,'ACCEPTED');
+      st=await snapshot('backend-a');
+      const accepted=st.transportGuides.find(g=>g.id===publicGuide.id);
+      assert.match(accepted.qrLink,/^https:\/\/e-factura\.sunat\.gob\.pe\//);
+      assert.match(accepted.sunatMessage,/aceptada/);
+      const acceptedPdf=await context('backend-a',(db)=>guidePdf(db,publicGuide.id));
+      assert.equal((await PDFDocument.load(acceptedPdf.bytes)).getTitle(),'Guía de remisión electrónica T001-1');
+      assert.equal(acceptedPdf.filename,'guia-T001-1.pdf');
+      // Drivers registered with one name field: SUNAT needs names and surnames apart; no number is used meanwhile.
+      await run('backend-a','Guía de remisión',{...guideBase,modality:'02',vehicle:guideVehicle,driver:driverId});
+      const privateDraft=(await snapshot('backend-a')).transportGuides.find(g=>g.status==='Borrador'&&g.modality==='02');
+      await assert.rejects(gre(issueGuide,{guide:privateDraft.id}),/nombres y los apellidos/);
+      assert.equal((await snapshot('backend-a')).fiscalSeries.find(s=>s.series==='T001').next,2);
+      await assert.rejects(run('backend-a','Conductor',{target:driverId,firstName:'',familyName:'Ramos',license:'Q45678912'}),/Nombres/);
+      await run('backend-a','Conductor',{target:driverId,firstName:'Jorge',familyName:'Ramos Díaz',license:'Q45678912'});
+      assert.deepEqual(await gre(issueGuide,{guide:privateDraft.id}),{id:privateDraft.id,series:'T001',number:2,status:'CREATED'});
+      const privateBody=[...despatches.values()].find(d=>d.number===2).data;
+      assert.deepEqual(privateBody.transport.drivers[0],{documentType:'1',documentNumber:'45678912',firstName:'Jorge',familyName:'Ramos Díaz',license:'Q45678912'});
+      assert.deepEqual(privateBody.transport.vehicles,[{plate:'GRE001'}]);
+      st=await snapshot('backend-a');
+      assert.equal(st.drivers.find(d=>d.id===driverId).name,'Jorge Ramos Díaz');
+      // New drivers are registered with names and surnames apart.
+      await run('backend-a','Conductor',{firstName:'Ana',familyName:'Quispe Mamani',doc:'41234567',license:'A41234567'});
+      assert.deepEqual((({name,firstName,familyName})=>[name,firstName,familyName])((await snapshot('backend-a')).drivers.find(d=>d.doc==='41234567')),['Ana Quispe Mamani','Ana','Quispe Mamani']);
+      if(process.env.VF_DUMP_DESPATCH) writeFileSync(process.env.VF_DUMP_DESPATCH,JSON.stringify([...despatches.values()].map(d=>d.data)));
+      // Other companies see none of it.
+      assert.equal((await snapshot('backend-b')).transportGuides.length,0);
+      await assert.rejects(context('backend-b',(db,actor)=>guideFile(db,actor,publicGuide.id,'xml')),/emitida|inexistente/);
+    } finally { await new Promise(r=>greMock.close(r)); }
+  }
 
   // Pool reuse must never retain the previous tenant context.
   const connection=await runtime.connect();

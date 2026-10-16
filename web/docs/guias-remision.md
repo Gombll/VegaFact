@@ -1,6 +1,6 @@
 # Guías de remisión (remitente)
 
-Etapa 1 de 4: **datos y borrador**. VegaFact ya prepara la guía de cada traslado, la guarda y la imprime como **borrador de control**. Todavía **no la envía a SUNAT**: un borrador no es válido para trasladar mercadería. La emisión electrónica llega en las etapas siguientes, a través de ApiFact.
+Etapas 1 a 3 de 4 listas: **datos, borrador y emisión a través de ApiFact**. VegaFact prepara la guía de cada traslado, la emite con la serie T y su número, la envía a SUNAT y sigue su ticket. **Ninguna guía se ha enviado todavía a SUNAT**: SUNAT no tiene entorno de pruebas para guías y ApiFact solo las envía cuando su operador lo activa (ver "Activación").
 
 ## Qué necesita una guía y dónde se registra
 
@@ -8,10 +8,11 @@ Etapa 1 de 4: **datos y borrador**. VegaFact ya prepara la guía de cada traslad
 | --- | --- |
 | Dirección y distrito (ubigeo) del punto de partida | Inventario → Almacenes → Existencias → *Editar nombre, dirección y distrito* |
 | Dirección y distrito del punto de llegada | Ficha del cliente (dirección fiscal) o sus direcciones de entrega |
-| Vehículo (placa) y conductor (DNI y licencia) | Entregas → Reparto → Flota y transportistas |
+| Vehículo (placa) y conductor (DNI, nombres y apellidos por separado, licencia de 9 o 10 caracteres) | Entregas → Reparto → Flota y transportistas |
 | Transportista contratado (RUC y registro MTC) | Entregas → Reparto → Flota y transportistas |
 | Peso | Peso lleno de cada botella (alta de botella) y peso por unidad de los productos (opcional) |
 | Serie de guías (T001) | Configuración → Integraciones → Series de comprobantes electrónicos |
+| Credenciales API de SUNAT (client_id y client_secret, de Menú SOL) | Configuración → Integraciones → Certificado de firma |
 
 El distrito se elige **buscándolo por su nombre**, por ejemplo "miraflores lima". El sistema guarda el código INEI y rechaza códigos que no existen.
 
@@ -37,16 +38,38 @@ Una guía guardada **no se modifica**: si tiene un error, se **anula** con su mo
 
 **Para definir con el contador:** el motivo de las entregas y recojos de cilindros en alquiler. Hoy se propone "13 · Otros" con el detalle "Entrega de cilindro en alquiler", y se puede cambiar.
 
-## Siguientes etapas
+## Emitir y enviar
 
-1. **ApiFact** (servicio general para varios rubros, no solo VegaFact):
-   - construir y firmar la guía (*DespatchAdvice*, UBL 2.1);
-   - enviarla por la API REST de la plataforma GRE de SUNAT, con token OAuth de las credenciales API del emisor;
-   - recibir el ticket y consultar la constancia (CDR).
+Lo hacen el administrador y el contador, con el emisor ApiFact vinculado. En la lista de guías:
 
-   El contrato debe ser **genérico**: remitente, destinatario, motivo, modalidad, puntos con ubigeo, transporte y bienes. Nada propio de gases ni de VegaFact. Se probará con un SUNAT simulado, como las facturas.
-2. **Conexión**: emitir el borrador, asignar la serie T001 y su número, consultar el estado, y generar el PDF con QR y el CDR desde la misma pantalla.
-3. **Prueba real** con las credenciales API SUNAT (client ID y secret del Menú SOL) y el usuario SOL. Antes hay que confirmar si SUNAT ofrece un entorno de pruebas para la GRE.
+1. **Emitir**: ApiFact registra el borrador con el siguiente número de la serie T (por ejemplo T001-1). Todavía no va a SUNAT. Si la respuesta se pierde, el siguiente intento recupera la guía registrada sin gastar otro número.
+2. **Enviar a SUNAT**: pide confirmación, porque es una guía real. ApiFact la firma, la envía y guarda el ticket. **Nunca se reenvía**.
+3. **Consultar estado**: sigue el ticket hasta que SUNAT la acepta o la rechaza. Mientras la pantalla está abierta se consulta sola cada minuto.
+
+Una guía emitida no se modifica ni se anula desde VegaFact. Con la guía aceptada, el **PDF** muestra el número, la leyenda de representación impresa y el **QR** con el enlace que devuelve SUNAT. Antes de aceptarse, el PDF indica que aún no es válida para el traslado. También se descargan el XML (sin firmar hasta el envío) y la constancia (CDR).
+
+Antes de emitir se comprueba:
+
+- que la fecha de inicio del traslado no haya pasado;
+- que el motivo se pueda emitir: el **03** (venta con entrega a terceros) ya no se ofrece;
+- que el conductor tenga **nombres y apellidos por separado**. Para los conductores registrados antes, se completan con *Editar* en Conductores, sin rehacer el borrador;
+- que la licencia tenga 9 o 10 letras y dígitos;
+- que las direcciones no pasen de 200 caracteres y las observaciones de 250.
+
+Si la venta de la guía ya tiene factura o boleta electrónica, se envía como documento relacionado.
+
+## Activación
+
+1. En Configuración, carga las **credenciales API de SUNAT** de la empresa. Las genera el usuario principal en Menú SOL (Empresas → Credenciales de API SUNAT). ApiFact las guarda cifradas; VegaFact no conserva copia.
+2. El operador de ApiFact activa el envío de guías (`GRE_MODE=sunat`), solo en su despliegue de producción, con la empresa activada en producción y su certificado y usuario SOL reales.
+3. Antes del primer envío hay que confirmar las rutas de envío y de consulta del ticket con SUNAT (ver `docs/gre.md` en ApiFact) y hacer una primera guía controlada.
+
+Hasta entonces, **Enviar a SUNAT** responde que ApiFact todavía no envía guías, y la guía conserva su número.
+
+## Pendiente
+
+- Prueba real con SUNAT (paso 3 de "Activación").
+- Motivo 03 y código de establecimiento (anexo) en traslados entre locales.
 
 ## Fuente del catálogo de distritos
 

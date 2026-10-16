@@ -3,7 +3,7 @@ import type { Actor, Database, Statement } from './core.ts';
 import { validRuc } from '../lib/company.ts';
 import { findUbigeo } from './ubigeo.ts';
 import { weightField } from './catalog.ts';
-import { guideReasons, guideUnits } from '../lib/guides.ts';
+import { issuableReasons, guideUnits } from '../lib/guides.ts';
 // Rows from warehouse, vehicle, driver, carrier and sale.
 // oxlint-disable-next-line typescript/no-explicit-any
 type Row = Record<string, any>;
@@ -68,7 +68,7 @@ export async function guideCommand(db: Database, actor: Actor, action: string, p
   // Guía de remisión (draft): every value is frozen as printed; later changes to masters do not alter it.
   const source = typeof p.source === 'string' && sources.includes(p.source) ? p.source : null;
   if (!source) throw new AppError('Origen de la guía inválido.');
-  const reason = typeof p.reason === 'string' && p.reason in guideReasons ? p.reason : null;
+  const reason = typeof p.reason === 'string' && issuableReasons.includes(p.reason) ? p.reason : null;
   if (!reason) throw new AppError('Elige el motivo del traslado.');
   const reasonNote = text(p.reasonNote ?? '', 'Detalle del motivo', 200, reason !== '13');
   const start = date(p.startDate, 'Fecha de inicio del traslado');
@@ -93,7 +93,7 @@ export async function guideCommand(db: Database, actor: Actor, action: string, p
     if (!p.vehicle) throw new AppError('Elige un vehículo activo.');
     if (!p.driver) throw new AppError('Elige un conductor.');
     vehicle = (await db.prepare('SELECT plate FROM vehicle WHERE id=? AND active').bind(text(p.vehicle, 'Vehículo', 100)).first<Row>()) ?? {};
-    driver = (await db.prepare('SELECT doc,name,license FROM driver WHERE id=?').bind(text(p.driver, 'Conductor', 100)).first<Row>()) ?? {};
+    driver = (await db.prepare('SELECT doc,name,first_name,family_name,license FROM driver WHERE id=?').bind(text(p.driver, 'Conductor', 100)).first<Row>()) ?? {};
     if (!vehicle.plate) throw new AppError('Elige un vehículo activo.');
     if (!driver.doc) throw new AppError('Elige un conductor.');
     if (!driver.license) throw new AppError('El conductor no tiene licencia registrada.');
@@ -107,13 +107,13 @@ export async function guideCommand(db: Database, actor: Actor, action: string, p
 
   return [db.prepare(
     `INSERT INTO transport_guide (id,source_kind,source_id,sale_id,issue_date,start_date,reason,reason_note,modality,recipient_doc_type,recipient_doc,recipient_name,
-      origin_warehouse_id,origin_address,origin_ubigeo,destination_address,destination_ubigeo,carrier_ruc,carrier_name,carrier_mtc,vehicle_plate,driver_doc,driver_name,driver_license,
-      gross_weight_kg,packages,lines,note,created_at,actor_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      origin_warehouse_id,origin_address,origin_ubigeo,destination_address,destination_ubigeo,carrier_ruc,carrier_name,carrier_mtc,vehicle_plate,driver_doc,driver_name,driver_first_name,driver_family_name,driver_license,
+      gross_weight_kg,packages,lines,note,created_at,actor_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).bind(
     newId('GRE'), source, p.sourceId ? text(p.sourceId, 'Origen', 100) : null, sale?.id ?? null, today(), start, reason, reasonNote, modality,
     recipient.type, recipient.doc, text(p.recipientName, 'Destinatario', 200),
     warehouse.id, warehouse.address, warehouse.ubigeo, destinationAddress, destinationUbigeo,
-    carrier.ruc ?? '', carrier.name ?? '', carrier.mtc ?? '', vehicle.plate ?? '', driver.doc ?? '', driver.name ?? '', driver.license ?? '',
+    carrier.ruc ?? '', carrier.name ?? '', carrier.mtc ?? '', vehicle.plate ?? '', driver.doc ?? '', driver.name ?? '', driver.first_name ?? '', driver.family_name ?? '', driver.license ?? '',
     weight, packages, JSON.stringify(guideLines(p.lines)), text(p.note ?? '', 'Observaciones', 500, true), new Date().toISOString(), actor.id,
   )];
 }

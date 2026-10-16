@@ -3,6 +3,7 @@ import type { PDFFont, PDFPage } from 'pdf-lib';
 import { clean } from './pdf.ts';
 import { drawQr } from './technical-pdf.ts';
 import { amountInWords } from '../lib/amount-words.ts';
+import { statusText } from '../lib/sunat-status.ts';
 
 const A4: [number, number] = [595.28, 841.89];
 const navy = rgb(0.08, 0.15, 0.25),
@@ -32,13 +33,6 @@ export type FiscalPdfSource = {
 };
 
 const unitNames: Record<string, string> = { MTQ: 'm3', KGM: 'kg', NIU: 'unidad', DAY: 'día', MON: 'mes', ZZ: 'servicio' };
-const statusText: Record<string, string> = {
-  BETA_ACCEPTED: 'Aceptado por SUNAT (beta)',
-  BETA_OBSERVED: 'Aceptado con observaciones (beta)',
-  BETA_REJECTED: 'Rechazado por SUNAT (beta)',
-  CREATED: 'Registrado, aún no enviado a SUNAT',
-  SUMMARY_RESERVED: 'Informado en resumen diario (pendiente)',
-};
 const cents = (value: string | undefined) => Math.round(Number(value || 0) * 100);
 const soles = (c: number) => 'S/ ' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -191,7 +185,7 @@ export async function buildFiscalPdf(s: FiscalPdfSource) {
   drawQr(page, fiscalQr(s), 40, y - 86, 86);
   const note = [
     `Representación impresa de la ${name}.`,
-    `Estado: ${statusText[s.status] ?? s.status}.`,
+    `Estado: ${statusText(s.status, s.beta ? 'beta' : 'production')}.`,
     s.beta ? 'Documento de prueba: no sustenta costo, gasto ni crédito fiscal.' : 'Consulte su validez en www.sunat.gob.pe.',
   ];
   note.forEach((n, i) => text(n, 140, y - 20 - i * 13, 8.5, i === 0, i === 0 ? navy : muted));

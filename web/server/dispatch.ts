@@ -28,8 +28,18 @@ export async function dispatchCommand(db: Database, actor: Actor, action: string
     add('INSERT INTO bottle_history (id,bottle_id,date,action,location,note,actor_id) VALUES (?,?,?,?,?,?,?)', newId('HIS'), bottle, today(), what, location, note, actor.id);
 
   if (action === 'Conductor') {
+    // Given names and surnames apart, as electronic guides require; name is how screens show the driver.
+    const names = p.firstName !== undefined || p.target
+      ? { first: text(p.firstName, 'Nombres', 100), family: text(p.familyName, 'Apellidos', 100) } : null;
+    const name = names ? `${names.first} ${names.family}` : text(p.name, 'Nombre', 150);
+    if (p.target) {
+      const target = text(p.target, 'Conductor', 100);
+      if (!await db.prepare('SELECT id FROM driver WHERE id=?').bind(target).first()) throw new AppError('Conductor inexistente.', 404);
+      add('UPDATE driver SET name=?,first_name=?,family_name=?,license=? WHERE id=?', name, names!.first, names!.family, text(p.license, 'Licencia', 50), target);
+      return statements;
+    }
     const doc = text(p.doc, 'Documento', 20); if (!/^[a-zA-Z0-9-]{6,20}$/.test(doc)) throw new AppError('Documento de conductor inválido.');
-    add('INSERT INTO driver (id,name,doc,phone,license) VALUES (?,?,?,?,?)', newId('CHO'), text(p.name, 'Nombre', 150), doc.toUpperCase(), text(p.phone ?? '', 'Teléfono', 30, true), text(p.license, 'Licencia', 50));
+    add('INSERT INTO driver (id,name,first_name,family_name,doc,phone,license) VALUES (?,?,?,?,?,?,?)', newId('CHO'), name, names?.first ?? '', names?.family ?? '', doc.toUpperCase(), text(p.phone ?? '', 'Teléfono', 30, true), text(p.license, 'Licencia', 50));
     return statements;
   }
   if (action === 'Vehículo') {

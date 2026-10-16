@@ -273,7 +273,7 @@ export async function readState(db: Database, actor: Actor) {
     'SELECT id,name,address,ubigeo FROM warehouse ORDER BY CASE WHEN id=\'main\' THEN 0 ELSE 1 END,name',
     'SELECT warehouse_id AS warehouse,product_id AS product,quantity FROM warehouse_stock ORDER BY warehouse_id,product_id',
     'SELECT t.id,t.origin_id AS origin,t.destination_id AS destination,t.product_id AS product,t.quantity,t.date,t.note,u.name AS actor FROM stock_transfer t JOIN app_user u ON u.id=t.actor_id ORDER BY t.rowid DESC',
-    'SELECT id,name,doc,phone,license FROM driver ORDER BY name',
+    'SELECT id,name,first_name AS "firstName",family_name AS "familyName",doc,phone,license FROM driver ORDER BY name',
     'SELECT r.id,r.driver_id AS driver,r.date,r.vehicle,r.vehicle_id AS vehicleId,r.note,r.state,r.started_at AS started,r.closed_at AS closed FROM dispatch_route r ORDER BY r.date DESC,r.rowid DESC',
     'SELECT id,route_id AS route,delivery_id AS delivery,position FROM dispatch_stop ORDER BY route_id,position',
     'SELECT e.id,e.delivery_id AS delivery,e.receiver,e.note,e.created_at AS created,e.photo_key IS NOT NULL AS photo,e.signature_key IS NOT NULL AS signature,e.signature_method AS signatureMethod,u.name AS actor FROM delivery_evidence e JOIN app_user u ON u.id=e.actor_id ORDER BY e.created_at DESC',
@@ -294,7 +294,7 @@ export async function readState(db: Database, actor: Actor) {
       ? "SELECT id,code,reference_date AS date,cardinality(documents) AS documents,status,ticket,COALESCE(response->'response'->>'description',response->>'message') AS message FROM fiscal_summary ORDER BY rowid DESC"
       : 'SELECT id FROM fiscal_summary WHERE false',
     'SELECT id,ruc,name,mtc,active FROM carrier ORDER BY active DESC,name',
-    "SELECT id,status,source_kind AS source,source_id AS sourceId,sale_id AS sale,issue_date AS date,start_date AS start,reason,reason_note AS reasonNote,modality,recipient_doc AS recipientDoc,recipient_name AS recipient,origin_address AS origin,origin_ubigeo AS originUbigeo,destination_address AS destination,destination_ubigeo AS destinationUbigeo,carrier_name AS carrier,vehicle_plate AS plate,driver_name AS driver,gross_weight_kg AS weight,packages,jsonb_array_length(lines) AS items,cancel_reason AS cancelReason FROM transport_guide ORDER BY rowid DESC LIMIT 500",
+    "SELECT id,status,source_kind AS source,source_id AS sourceId,sale_id AS sale,issue_date AS date,start_date AS start,reason,reason_note AS reasonNote,modality,recipient_doc AS recipientDoc,recipient_name AS recipient,origin_address AS origin,origin_ubigeo AS originUbigeo,destination_address AS destination,destination_ubigeo AS destinationUbigeo,carrier_name AS carrier,vehicle_plate AS plate,driver_name AS driver,gross_weight_kg AS weight,packages,jsonb_array_length(lines) AS items,cancel_reason AS cancelReason,series,number,issued_on AS issuedOn,sunat_status AS sunatStatus,qr_link AS qrLink,sunat_response->'response'->>'description' AS sunatMessage FROM transport_guide ORDER BY rowid DESC LIMIT 500",
   ];
   const r = await db.batch(queries.map((q) => db.prepare(q)));
   const company = r[0].results[0] as Record<string, unknown>;

@@ -55,7 +55,9 @@ export async function administrationCommand(ctx: CommandContext) {
     if (!Number.isInteger(next)) throw new AppError('El correlativo es un número entero.');
     if (p.target) {
       const current = await one('SELECT * FROM fiscal_series WHERE id=?', s('target', 100));
-      const used = await db.prepare('SELECT id FROM fiscal_document WHERE type=? AND series=? LIMIT 1').bind(current.type, current.series).first();
+      const used = current.type === '09'
+        ? await db.prepare('SELECT id FROM transport_guide WHERE series=? LIMIT 1').bind(current.series).first()
+        : await db.prepare('SELECT id FROM fiscal_document WHERE type=? AND series=? LIMIT 1').bind(current.type, current.series).first();
       if (used && next !== Number(current.next_number)) throw new AppError('El correlativo ya no puede cambiar: la serie tiene comprobantes emitidos.');
       add('UPDATE fiscal_series SET next_number=?,active=? WHERE id=?', next, p.active === false || p.active === 'false' ? false : true, current.id);
     } else {

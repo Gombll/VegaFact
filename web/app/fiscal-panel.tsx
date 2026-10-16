@@ -5,28 +5,19 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { limaDate } from '@/lib/dashboard';
+import { isFinalStatus, statusText, statusTone } from '@/lib/sunat-status';
 import type { Snapshot, Command } from './use-vega-state';
 
 const money = (n: number | string) => new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(Number(n));
 const typeName = (t: string) => (t === '01' ? 'Factura' : t === '09' ? 'Guía de remisión' : 'Boleta');
-/** Plain-language state; a beta acceptance is not a production acceptance. */
-const statusLabel: Record<string, string> = {
-  CREATED: 'Registrado en ApiFact, sin enviar',
-  SENDING: 'Enviando a SUNAT',
-  UNKNOWN: 'Resultado incierto: consulta el estado',
-  BETA_ACCEPTED: 'Aceptado por SUNAT (beta)',
-  BETA_OBSERVED: 'Aceptado con observaciones (beta)',
-  BETA_REJECTED: 'Rechazado por SUNAT (beta)',
-  SUMMARY_RESERVED: 'En resumen diario',
-  SUMMARY_CREATED: 'En resumen diario',
-};
+/** Summary states before SUNAT answers; afterwards statusText. */
 const summaryLabel: Record<string, string> = {
   CREATED: 'Creado, sin enviar',
   PENDING: 'Enviado; SUNAT procesa el ticket',
   CHECKING: 'Consultando ticket',
   UNKNOWN: 'Resultado incierto: consulta el estado',
 };
-const tone = (s: string) => (s === 'BETA_ACCEPTED' ? 'green' : s === 'BETA_REJECTED' ? 'red' : s === 'CREATED' ? 'blue' : 'amber');
+const tone = statusTone;
 
 type Preview = {
   type: string; series: string; number: number; customer: { documentNumber: string; name: string };
@@ -114,13 +105,13 @@ export function FiscalPanel({ state, reload, notice }: { state: Snapshot; reload
           <TableCell><strong>{typeName(d.type)} {d.series}-{d.number}</strong><small>{d.date}</small></TableCell>
           <TableCell>{d.sale}<small>{d.customer} · {d.customerDoc}</small></TableCell>
           <TableCell>{money(d.total)}</TableCell>
-          <TableCell><span className={'status ' + tone(d.status)}><i />{statusLabel[d.status] || d.status}</span>{d.message && <small>{d.message}</small>}</TableCell>
+          <TableCell><span className={'status ' + tone(d.status)}><i />{statusText(d.status)}</span>{d.message && <small>{d.message}</small>}</TableCell>
           <TableCell><div className="row-actions">
-            {can && d.type === '01' && d.status === 'CREATED' && <Button size="sm" disabled={!!busy} onClick={() => { void run(d.id, { action: 'submit', document: d.id }, (r) => `Envío: ${statusLabel[String(r.status)] || String(r.status)}.`); }}>{busy === d.id ? 'Enviando…' : 'Enviar a SUNAT'}</Button>}
-            {can && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => { void run(d.id + '-r', { action: 'refresh', document: d.id }, (r) => `Estado: ${statusLabel[String(r.status)] || String(r.status)}.`); }}>Consultar estado</Button>}
+            {can && d.type === '01' && d.status === 'CREATED' && <Button size="sm" disabled={!!busy} onClick={() => { void run(d.id, { action: 'submit', document: d.id }, (r) => `Envío: ${statusText(String(r.status))}.`); }}>{busy === d.id ? 'Enviando…' : 'Enviar a SUNAT'}</Button>}
+            {can && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => { void run(d.id + '-r', { action: 'refresh', document: d.id }, (r) => `Estado: ${statusText(String(r.status))}.`); }}>Consultar estado</Button>}
             <a className="evidence-link" href={`/api/fiscal/${d.id}/files/pdf`}>PDF</a>
             <a className="evidence-link" href={`/api/fiscal/${d.id}/files/xml`}>XML</a>
-            {d.status.startsWith('BETA_') && <a className="evidence-link" href={`/api/fiscal/${d.id}/files/cdr`}>CDR</a>}
+            {isFinalStatus(d.status) && <a className="evidence-link" href={`/api/fiscal/${d.id}/files/cdr`}>CDR</a>}
           </div></TableCell>
         </TableRow>)}
         {!state.fiscalDocuments.length && <TableRow><TableCell colSpan={5}>Todavía no hay comprobantes electrónicos.</TableCell></TableRow>}
@@ -136,10 +127,10 @@ export function FiscalPanel({ state, reload, notice }: { state: Snapshot; reload
           {state.fiscalSummaries.map((s) => <TableRow key={s.id}>
             <TableCell><strong>{s.code}</strong><small>Del {s.date}</small></TableCell>
             <TableCell>{s.documents}</TableCell>
-            <TableCell><span className={'status ' + tone(s.status)}><i />{summaryLabel[s.status] || statusLabel[s.status] || s.status}</span>{s.message && <small>{s.message}</small>}</TableCell>
+            <TableCell><span className={'status ' + tone(s.status)}><i />{summaryLabel[s.status] || statusText(s.status)}</span>{s.message && <small>{s.message}</small>}</TableCell>
             <TableCell><div className="row-actions">
-              {s.status === 'CREATED' && <Button size="sm" disabled={!!busy} onClick={() => { void run(s.id, { action: 'summary-submit', summary: s.id }, (r) => `Resumen: ${summaryLabel[String(r.status)] || String(r.status)}.`); }}>{busy === s.id ? 'Enviando…' : 'Enviar a SUNAT'}</Button>}
-              <Button size="sm" variant="outline" disabled={!!busy} onClick={() => { void run(s.id + '-r', { action: 'summary-refresh', summary: s.id }, (r) => `Resumen: ${summaryLabel[String(r.status)] || String(r.status)}.`); }}>Consultar estado</Button>
+              {s.status === 'CREATED' && <Button size="sm" disabled={!!busy} onClick={() => { void run(s.id, { action: 'summary-submit', summary: s.id }, (r) => `Resumen: ${summaryLabel[String(r.status)]}.`); }}>{busy === s.id ? 'Enviando…' : 'Enviar a SUNAT'}</Button>}
+              <Button size="sm" variant="outline" disabled={!!busy} onClick={() => { void run(s.id + '-r', { action: 'summary-refresh', summary: s.id }, (r) => `Resumen: ${summaryLabel[String(r.status)]}.`); }}>Consultar estado</Button>
             </div></TableCell>
           </TableRow>)}
         </TableBody></Table>}
@@ -175,7 +166,7 @@ export function FiscalSeries({ state, command, saving, notice }: { state: Snapsh
   );
 }
 
-type FiscalStatus = { mode: string; credentialsConfigured: boolean; canSubmit: boolean; productionEnabled: boolean };
+type FiscalStatus = { mode: string; credentialsConfigured: boolean; canSubmit: boolean; productionEnabled: boolean; guides?: { enabled: boolean; apiCredentialsConfigured: boolean; canSubmit: boolean } };
 
 /** Beta signing certificate for the issuer. ApiFact validates and stores it encrypted; VegaFact keeps no copy. */
 export function FiscalCredentials({ notice }: { notice: (s: string) => void }) {
@@ -186,6 +177,16 @@ export function FiscalCredentials({ notice }: { notice: (s: string) => void }) {
     call({ action: 'status' }).then((r) => { if (live) setStatus(r as unknown as FiscalStatus); }, (e: unknown) => { if (live) setError(e instanceof Error ? e.message : 'No se pudo consultar ApiFact.'); });
     return () => { live = false; };
   }, []);
+  const saveApi = async (form: HTMLFormElement) => {
+    const data = new FormData(form);
+    setBusy(true); setError('');
+    try {
+      await call({ action: 'api-credentials', clientId: data.get('clientId'), clientSecret: data.get('clientSecret') });
+      notice('Credenciales API de SUNAT guardadas en ApiFact.');
+      form.reset(); setStatus((await call({ action: 'status' })) as unknown as FiscalStatus);
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudieron guardar las credenciales.'); }
+    finally { setBusy(false); }
+  };
   const submit = async (form: HTMLFormElement) => {
     const data = new FormData(form), read = (name: string) => (data.get(name) as File | null)?.text() ?? Promise.resolve('');
     setBusy(true); setError('');
@@ -213,6 +214,18 @@ export function FiscalCredentials({ notice }: { notice: (s: string) => void }) {
         <p className="info-note">Si tu certificado está en .pfx o .p12, conviértelo a PEM (certificado y clave por separado) con tu proveedor o tu contador. Debe ser RSA de 2048 bits o más y estar vigente.</p>
         <div className="form-actions"><Button type="submit" disabled={busy}>{busy ? 'Validando…' : status?.credentialsConfigured ? 'Reemplazar certificado' : 'Cargar certificado'}</Button></div>
       </form>}
+      {status?.guides && <>
+        <h3>Guías de remisión electrónicas</h3>
+        <p className="info-note">
+          Las guías se envían por la plataforma de SUNAT con las credenciales API que genera tu usuario principal en Menú SOL (Empresas → Credenciales de API SUNAT). Credenciales: <strong>{status.guides.apiCredentialsConfigured ? 'cargadas' : 'sin cargar'}</strong> ·
+          {status.guides.enabled ? (status.guides.canSubmit ? ' Listo para enviar guías.' : ' Faltan datos para enviar guías.') : ' ApiFact todavía no envía guías: SUNAT no tiene entorno de pruebas para ellas y su operador debe activarlo. Puedes emitirlas y numerarlas desde ya.'}
+        </p>
+        <form className="record-form" onSubmit={(e) => { e.preventDefault(); void saveApi(e.currentTarget); }}>
+          <label htmlFor={id + '-client'}>client_id<Input id={id + '-client'} name="clientId" autoComplete="off" spellCheck={false} maxLength={64} required disabled={busy} /></label>
+          <label htmlFor={id + '-secret'}>client_secret<Input id={id + '-secret'} name="clientSecret" type="password" autoComplete="new-password" maxLength={200} required disabled={busy} /></label>
+          <div className="form-actions"><Button type="submit" disabled={busy}>{status.guides.apiCredentialsConfigured ? 'Reemplazar credenciales' : 'Guardar credenciales'}</Button></div>
+        </form>
+      </>}
     </section>
   );
 }

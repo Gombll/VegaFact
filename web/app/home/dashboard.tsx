@@ -1,5 +1,6 @@
 'use client';
 import { Receipt, KeyRound, Cylinder, Wrench, Wallet, ArrowUpRight, Clock, Package, FileBadge, CheckCircle2 } from 'lucide-react';
+import { isRejectedStatus } from '@/lib/sunat-status';
 import { balance } from '@/lib/operations';
 import { inspectionAlerts, overdueText } from '@/lib/maintenance';
 import { cash, Badge, Data } from './shared';
@@ -14,7 +15,7 @@ export function DashboardView(ctx: HomeContext) {
   const overdueRentals = rentals.filter((r) => r.state === 'Vencido').length;
   const unpaid = sales.filter((s) => balance(s, ops.payments) > 0).length;
   const fiscal = state.fiscalDocuments;
-  const rejected = fiscal.filter((d) => d.status === 'BETA_REJECTED').length;
+  const rejected = fiscal.filter((d) => isRejectedStatus(d.status)).length;
   const unsent = fiscal.filter((d) => d.status === 'CREATED').length;
   // Only what needs action; each kind keeps its own color.
   const attention = [

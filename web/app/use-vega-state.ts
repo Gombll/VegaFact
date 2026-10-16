@@ -9,7 +9,7 @@ import type {
 } from '@/lib/operations';
 export type Snapshot = {
   evidence: { id: string; delivery: string; receiver: string; note: string; created: string; actor: string; photo: number; signature: number; signatureMethod: string }[];
-  drivers: { id: string; name: string; doc: string; phone: string; license: string }[];
+  drivers: { id: string; name: string; firstName: string; familyName: string; doc: string; phone: string; license: string }[];
   vehicles: { id: string; plate: string; description: string; capacity: number; active: boolean }[];
   incidents: { id: string; route: string; delivery: string; reason: string; note: string; rescheduled: string; created: string; actor: string }[];
   routes: { id: string; driver: string; date: string; vehicle: string; vehicleId: string | null; note: string; state: string; started: string | null; closed: string | null }[];
@@ -28,7 +28,8 @@ export type Snapshot = {
   inventoryCountLines: { id: string; count: string; product: string; expected: number; counted: number; difference: number }[];
   clientAddresses: { id: string; client: string; label: string; address: string; contact: string; phone: string; ubigeo: string }[];
   carriers: { id: string; ruc: string; name: string; mtc: string; active: boolean }[];
-  transportGuides: { id: string; status: string; source: string; sourceId: string | null; sale: string | null; date: string; start: string; reason: string; reasonNote: string; modality: string; recipientDoc: string; recipient: string; origin: string; originUbigeo: string; destination: string; destinationUbigeo: string; carrier: string; plate: string; driver: string; weight: number; packages: number; items: number; cancelReason: string | null }[];
+  transportGuides: { id: string; status: string; source: string; sourceId: string | null; sale: string | null; date: string; start: string; reason: string; reasonNote: string; modality: string; recipientDoc: string; recipient: string; origin: string; originUbigeo: string; destination: string; destinationUbigeo: string; carrier: string; plate: string; driver: string; weight: number; packages: number; items: number; cancelReason: string | null;
+    series: string | null; number: number | null; issuedOn: string | null; sunatStatus: string | null; qrLink: string | null; sunatMessage: string | null }[];
   fiscalSeries: { id: string; type: string; series: string; next: number; active: boolean }[];
   fiscalDocuments: { id: string; sale: string; type: string; series: string; number: number; date: string; customerDoc: string; customer: string; total: number; status: string; message: string | null; updated: string }[];
   fiscalSummaries: { id: string; code: string; date: string; documents: number; status: string; ticket: string | null; message: string | null }[];

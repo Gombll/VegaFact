@@ -4,6 +4,7 @@ import type { Actor, Database } from './core.ts';
 import { issuerRequest } from './apifact.ts';
 import { validRuc } from '../lib/company.ts';
 import { buildFiscalPdf } from './fiscal-pdf.ts';
+import { isFinalStatus } from '../lib/sunat-status.ts';
 // Rows from sale, client, product and fiscal tables.
 // oxlint-disable-next-line typescript/no-explicit-any
 type Row = Record<string, any>;
@@ -92,7 +93,7 @@ async function build(db: Database, saleId: string, dueDate: unknown): Promise<Bu
 }
 
 /** ApiFact reports domain errors in `message` and validation errors as `errors: [{ field, message }]`. */
-const errorMessage = (body: Record<string, unknown> | null, fallback: string) => {
+export const errorMessage = (body: Record<string, unknown> | null, fallback: string) => {
   const errors = body && Array.isArray(body.errors)
     ? (body.errors as { field?: unknown; message?: unknown }[])
         .map((e) => (typeof e.field === 'string' && e.field ? `${e.field}: ` : '') + (typeof e.message === 'string' ? e.message : ''))
@@ -230,9 +231,17 @@ export async function fiscalStatus(db: Database, actor: Actor) {
   return {
     mode: typeof b.mode === 'string' ? b.mode : 'desconocido',
     credentialsConfigured: b.credentialsConfigured === true,
-    canSubmit: b.canAttemptBetaSubmission === true,
+    // ApiFact reported canAttemptBetaSubmission before October 2026.
+    canSubmit: b.canSubmit === true || b.canAttemptBetaSubmission === true,
     productionEnabled: b.productionEnabled === true,
     unsupported: Array.isArray(b.unsupported) ? b.unsupported.filter((u): u is string => typeof u === 'string') : [],
+    environment: b.environment === 'production' ? 'production' : 'beta',
+    // Dispatch guides: ApiFact sends them only once its operator enabled them (SUNAT has no test environment).
+    guides: {
+      enabled: (b.despatches as Row | undefined)?.enabled === true,
+      apiCredentialsConfigured: (b.despatches as Row | undefined)?.apiCredentialsConfigured === true,
+      canSubmit: (b.despatches as Row | undefined)?.canSubmit === true,
+    },
   };
 }
 
@@ -295,7 +304,7 @@ export async function followSummary(db: Database, actor: Actor, input: Record<st
   const status = String(result.body.status ?? summary.status), now = new Date().toISOString();
   await db.batch([
     db.prepare('UPDATE fiscal_summary SET status=?,ticket=?,response=?,updated_at=? WHERE id=?').bind(status, result.body.ticket ?? summary.ticket ?? null, JSON.stringify(result.body), now, summary.id),
-    ...(status.startsWith('BETA_') ? [db.prepare('UPDATE fiscal_document SET status=?,updated_at=? WHERE id = ANY(?)').bind(status, now, summary.documents)] : []),
+    ...(isFinalStatus(status) ? [db.prepare('UPDATE fiscal_document SET status=?,updated_at=? WHERE id = ANY(?)').bind(status, now, summary.documents)] : []),
     db.prepare("UPDATE company_settings SET revision=revision+1 WHERE id='main'"),
   ]);
   return { id: summary.id, status };

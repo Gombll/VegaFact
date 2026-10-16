@@ -2,11 +2,12 @@ import { AppError, authenticate } from '@/server/core';
 import { sameOrigin } from '@/server/deployment';
 import { database, withRequest } from '@/server/db';
 import { createSummary, fiscalStatus, followFiscal, followSummary, issueFiscal, previewFiscal, setFiscalCredentials } from '@/server/fiscal';
+import { followGuide, issueGuide, setSunatApiCredentials } from '@/server/guide-emission';
 
 export const dynamic = 'force-dynamic';
 
-/** Electronic documents: preview, issue, submit to SUNAT (beta), refresh state and beta
- * certificate through ApiFact. */
+/** Electronic documents and dispatch guides: preview, issue, submit to SUNAT, refresh state,
+ * certificate and SUNAT API credentials through ApiFact. */
 async function handlePOST(request: Request) {
   try {
     if (!sameOrigin(request))
@@ -28,6 +29,10 @@ async function handlePOST(request: Request) {
       : input.action === 'summary-refresh' ? await followSummary(db, actor, input, 'refresh')
       : input.action === 'status' ? await fiscalStatus(db, actor)
       : input.action === 'credentials' ? await setFiscalCredentials(db, actor, input)
+      : input.action === 'guide-issue' ? await issueGuide(db, actor, input)
+      : input.action === 'guide-submit' ? await followGuide(db, actor, input, 'submit')
+      : input.action === 'guide-refresh' ? await followGuide(db, actor, input, 'refresh')
+      : input.action === 'api-credentials' ? await setSunatApiCredentials(db, actor, input)
       : null;
     if (!result) throw new AppError('Operación inválida.');
     return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
