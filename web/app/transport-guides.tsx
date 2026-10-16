@@ -97,11 +97,10 @@ export function TransportGuides({ state, command, saving, reload, notice, delive
             <Button disabled={busy || (source !== 'manual' && !sourceId)} onClick={() => { void prepare(); }}><Plus size={16} aria-hidden="true" />{busy ? 'Preparando…' : 'Preparar guía'}</Button>
           </div>
         )}
-        <Table><TableHeader><TableRow><TableHead>Guía</TableHead><TableHead>Destinatario</TableHead><TableHead>Motivo</TableHead><TableHead>Transporte y carga</TableHead><TableHead>Estado</TableHead><TableHead>Acciones</TableHead></TableRow></TableHeader><TableBody>
+        <Table><TableHeader><TableRow><TableHead>Guía</TableHead><TableHead>Destinatario y motivo</TableHead><TableHead>Transporte y carga</TableHead><TableHead>Estado</TableHead><TableHead>Acciones</TableHead></TableRow></TableHeader><TableBody>
           {state.transportGuides.map((g) => <TableRow key={g.id}>
             <TableCell className="guide-number">{g.series ? <><strong>{g.series}-{g.number}</strong><small>Inicio {g.start}</small></> : <>{g.date}<small>Inicio {g.start}</small></>}</TableCell>
-            <TableCell>{g.recipient}<small>{g.recipientDoc} · {g.destination}</small></TableCell>
-            <TableCell>{guideReasons[g.reason] ?? g.reason}{g.reasonNote && <small>{g.reasonNote}</small>}</TableCell>
+            <TableCell>{g.recipient}<small>{g.recipientDoc} · {g.destination}</small><small>{guideReasons[g.reason] ?? g.reason}{g.reasonNote ? ` · ${g.reasonNote}` : ''}</small></TableCell>
             <TableCell>{guideModalities[g.modality]}<small>{g.modality === '01' ? g.carrier : `${g.plate} · ${g.driver}`}</small><small>{Number(g.weight).toLocaleString('es-PE')} kg · {g.items} {Number(g.items) === 1 ? 'bien' : 'bienes'}{g.packages ? ` · ${g.packages} ${Number(g.packages) === 1 ? 'bulto' : 'bultos'}` : ''}</small></TableCell>
             <TableCell><span className={'status ' + guideState(g).tone}><i />{guideState(g).text}</span>{(g.cancelReason || (g.sunatStatus && g.sunatStatus !== 'CREATED' && !isAcceptedStatus(g.sunatStatus) && g.sunatMessage)) && <small className="guide-message">{g.cancelReason || g.sunatMessage}</small>}</TableCell>
             <TableCell><div className="row-actions">
@@ -114,7 +113,7 @@ export function TransportGuides({ state, command, saving, reload, notice, delive
               {g.status === 'Borrador' && can('Anular guía') && <Button size="sm" variant="outline" disabled={saving} onClick={() => setCancelling(g.id)}>Anular</Button>}
             </div></TableCell>
           </TableRow>)}
-          {!state.transportGuides.length && <TableRow><TableCell colSpan={6}>Todavía no hay guías. Prepara la primera desde una entrega programada.</TableCell></TableRow>}
+          {!state.transportGuides.length && <TableRow><TableCell colSpan={5}>Todavía no hay guías. Prepara la primera desde una entrega programada.</TableCell></TableRow>}
         </TableBody></Table>
       </section>
       <CancelGuide id={cancelling} close={() => setCancelling('')} command={command} saving={saving} notice={notice} />
