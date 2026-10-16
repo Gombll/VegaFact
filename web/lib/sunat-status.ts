@@ -27,3 +27,6 @@ export function statusText(s: string, environment: 'beta' | 'production' = 'beta
 }
 
 export const statusTone = (s: string) => (isAcceptedStatus(s) ? 'green' : isRejectedStatus(s) ? 'red' : s === 'CREATED' ? 'blue' : 'amber');
+
+/** Catalog 09 reasons VegaFact issues: credit notes that annul an invoice or receipt in full. */
+export const creditReasons: Record<string, string> = { '01': 'Anulación de la operación', '06': 'Devolución total' };

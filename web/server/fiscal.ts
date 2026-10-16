@@ -4,7 +4,7 @@ import type { Actor, Database } from './core.ts';
 import { issuerRequest } from './apifact.ts';
 import { validRuc } from '../lib/company.ts';
 import { buildFiscalPdf } from './fiscal-pdf.ts';
-import { isFinalStatus } from '../lib/sunat-status.ts';
+import { creditReasons, isAcceptedStatus, isFinalStatus } from '../lib/sunat-status.ts';
 // Rows from sale, client, product and fiscal tables.
 // oxlint-disable-next-line typescript/no-explicit-any
 type Row = Record<string, any>;
@@ -179,7 +179,8 @@ export async function followFiscal(db: Database, actor: Actor, input: Record<str
   if (!fiscalRoles.includes(actor.role)) throw new AppError('Tu rol no permite gestionar comprobantes electrónicos.', 403);
   const doc = await db.prepare('SELECT * FROM fiscal_document WHERE id=?').bind(text(input.document, 'Comprobante', 100)).first<Row>();
   if (!doc || !doc.apifact_id) throw new AppError('Comprobante inexistente.', 404);
-  if (action === 'submit' && doc.type !== '01') throw new AppError('Las boletas se informan a SUNAT mediante el resumen diario.');
+  // Invoices and their notes (series F) are sent one by one; receipts and their notes (series B) in the daily summary.
+  if (action === 'submit' && !String(doc.series).startsWith('F')) throw new AppError('Las boletas y sus notas se informan a SUNAT mediante el resumen diario.');
   if (action === 'submit' && doc.status !== 'CREATED') throw new AppError('Solo se envía un comprobante que aún no fue enviado. Consulta su estado.');
   const result = await issuerRequest(action === 'submit' ? `/v1/documents/${doc.apifact_id}/submit` : `/v1/documents/${doc.apifact_id}`, action === 'submit' ? { db, method: 'POST', body: { confirmBeta: true }, timeout: 60000 } : { db });
   if (!result.ok || !result.body) throw new AppError(errorMessage(result.body, `ApiFact no pudo ${action === 'submit' ? 'enviar' : 'consultar'} el comprobante (${result.status}).`), result.status >= 400 && result.status < 500 ? 422 : 502);
@@ -200,11 +201,14 @@ export async function fiscalFile(db: Database, actor: Actor, id: string, kind: s
   // The printed representation is built here from the issued payload; it does not need ApiFact.
   if (kind === 'pdf') {
     const company = await db.prepare("SELECT name,ruc,address FROM company_settings WHERE id='main'").first<Row>();
-    const payload = doc.payload as Row;
+    // A credit note prints the customer and lines of the document it annuls.
+    const reference = doc.type === '07' ? await db.prepare('SELECT * FROM fiscal_document WHERE id=?').bind(doc.reference_id).first<Row>() : null;
+    const payload = (reference ?? doc).payload as Row;
     const bytes = await buildFiscalPdf({
       company: { name: String(company?.name ?? ''), ruc: String(company?.ruc ?? ''), address: String(company?.address ?? '') },
-      type: doc.type, series: doc.series, number: Number(doc.number), issueDate: doc.issue_date, sale: doc.sale_id,
-      customer: payload.customer, payment: payload.payment, lines: payload.lines,
+      type: doc.type, series: doc.series, number: Number(doc.number), issueDate: doc.issue_date, sale: doc.sale_id ?? reference?.sale_id,
+      customer: payload.customer, payment: reference ? { condition: 'Contado' } : payload.payment, lines: payload.lines,
+      note: reference ? { reference: `${reference.type === '01' ? 'Factura' : 'Boleta'} ${reference.series}-${String(reference.number).padStart(8, '0')}`, reasonCode: doc.reason_code, reason: creditReasons[doc.reason_code] ?? '', description: doc.note_description } : undefined,
       subtotalCents: Number(doc.subtotal_cents), taxCents: Number(doc.tax_cents), totalCents: Number(doc.total_cents),
       status: doc.status, beta: true,
     });
@@ -272,9 +276,9 @@ export async function createSummary(db: Database, actor: Actor, input: Record<st
   if (!fiscalRoles.includes(actor.role)) throw new AppError('Tu rol no permite gestionar comprobantes electrónicos.', 403);
   const day = date(input.date, 'Fecha');
   if (day > today()) throw new AppError('La fecha del resumen no puede ser futura.');
-  const docs = (await db.prepare(`SELECT id,apifact_id FROM fiscal_document d WHERE type='03' AND issue_date=? AND status='CREATED' AND apifact_id IS NOT NULL
+  const docs = (await db.prepare(`SELECT id,apifact_id FROM fiscal_document d WHERE series LIKE 'B%' AND issue_date=? AND status='CREATED' AND apifact_id IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM fiscal_summary s WHERE d.id = ANY(s.documents)) ORDER BY id LIMIT 500`).bind(day).all<Row>()).results;
-  if (!docs.length) throw new AppError('No hay boletas pendientes de resumen en esa fecha.');
+  if (!docs.length) throw new AppError('No hay boletas ni notas de boletas pendientes de resumen en esa fecha.');
   // The same receipts always give the same key, so a retry after a lost response returns the same summary.
   const key = `vf-rc-${day}-${createHash('sha256').update(docs.map((d) => d.id).join(',')).digest('hex').slice(0, 32)}`;
   const result = await issuerRequest('/v1/summaries', { db, method: 'POST', body: { referenceDate: day, documentIds: docs.map((d) => d.apifact_id) }, idempotencyKey: key });
@@ -308,4 +312,54 @@ export async function followSummary(db: Database, actor: Actor, input: Record<st
     db.prepare("UPDATE company_settings SET revision=revision+1 WHERE id='main'"),
   ]);
   return { id: summary.id, status };
+}
+
+/**
+ * Credit note that annuls an accepted invoice or receipt in full (reason 01 or 06). ApiFact copies the
+ * customer and lines of the original. The sale is then cancelled internally with "Anular venta".
+ */
+export async function issueCreditNote(db: Database, actor: Actor, input: Record<string, unknown>) {
+  if (!fiscalRoles.includes(actor.role)) throw new AppError('Tu rol no permite emitir notas de crédito.', 403);
+  const doc = await db.prepare('SELECT * FROM fiscal_document WHERE id=?').bind(text(input.document, 'Comprobante', 100)).first<Row>();
+  if (!doc?.apifact_id || doc.type === '07') throw new AppError('Comprobante inexistente.', 404);
+  if (await db.prepare("SELECT id FROM fiscal_document WHERE reference_id=? AND type='07'").bind(doc.id).first()) throw new AppError('Este comprobante ya tiene una nota de crédito.', 409);
+  if (!isAcceptedStatus(String(doc.status)))
+    throw new AppError(doc.type === '03' ? 'La boleta debe estar aceptada por SUNAT (con su resumen diario) antes de emitir la nota.' : 'La factura debe estar aceptada por SUNAT antes de emitir la nota.');
+  const reasonCode = typeof input.reason === 'string' && input.reason in creditReasons ? input.reason : null;
+  if (!reasonCode) throw new AppError('Elige el motivo de la nota de crédito.');
+  const description = text(input.description, 'Sustento', 250);
+  if (description.length < 3) throw new AppError('Explica el motivo de la nota en al menos 3 caracteres.');
+  const now = new Date().toISOString();
+  const record = async (remote: Row, seriesCode: string, number: number, issueDate: string, payload: Record<string, unknown>) => {
+    const id = newId('NC');
+    await db.batch([
+      db.prepare('INSERT INTO fiscal_document (id,sale_id,type,series,number,issue_date,customer_doc,customer_name,subtotal_cents,tax_cents,total_cents,payload,apifact_id,status,response,created_at,updated_at,actor_id,reference_id,reason_code,note_description) VALUES (?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(
+        id, '07', seriesCode, number, issueDate, doc.customer_doc, doc.customer_name, doc.subtotal_cents, doc.tax_cents, doc.total_cents,
+        JSON.stringify(payload), remote.id, remote.status || 'CREATED', JSON.stringify(remote), now, now, actor.id, doc.id, reasonCode, description,
+      ),
+      db.prepare("UPDATE fiscal_series SET next_number=GREATEST(next_number,?) WHERE type='07' AND series=?").bind(number + 1, seriesCode),
+      db.prepare("UPDATE company_settings SET revision=revision+1 WHERE id='main'"),
+    ]);
+    return { id, series: seriesCode, number, status: remote.status || 'CREATED', sale: doc.sale_id };
+  };
+  // A previous attempt may have been registered while its answer was lost: adopt it.
+  const linked = await issuerRequest(`/v1/documents/${doc.apifact_id}/notes`, { db });
+  const prior = linked.ok && Array.isArray(linked.body?.notes) ? (linked.body.notes as Row[]).find((n) => n.type === '07' && !n.voided) : null;
+  if (prior?.id) {
+    const remote = await issuerRequest(`/v1/documents/${prior.id}`, { db });
+    if (!remote.ok || !remote.body) throw new AppError('ApiFact tiene una nota para este comprobante que no se puede leer. Revísala antes de continuar.', 502);
+    const r = remote.body;
+    return record(r, String(r.series), Number(r.number), String(r.issueDate), { type: '07', series: r.series, number: r.number, issueDate: r.issueDate, referenceDocumentId: doc.apifact_id, reasonCode: (r.note as Row | undefined)?.reasonCode ?? reasonCode, description: (r.note as Row | undefined)?.description ?? description });
+  }
+  const prefix = String(doc.series)[0];
+  const target = await db.prepare("SELECT * FROM fiscal_series WHERE type='07' AND active AND series LIKE ? ORDER BY rowid LIMIT 1").bind(prefix + '%').first<Row>();
+  if (!target) throw new AppError(`Configura una serie de notas de crédito que empiece con ${prefix} (por ejemplo ${prefix}C01) en Configuración.`);
+  const number = Number(target.next_number), issueDate = today();
+  const payload = { type: '07', series: target.series, number, issueDate, referenceDocumentId: doc.apifact_id, reasonCode, description };
+  const created = await issuerRequest('/v1/notes', { db, method: 'POST', body: payload, idempotencyKey: `vf-nc-${doc.id}-${target.series}-${number}`.replace(/[^A-Za-z0-9._:-]/g, '_').slice(0, 128) });
+  if (!created.ok || !created.body?.id) {
+    if (created.status === 409) throw new AppError(errorMessage(created.body, 'ApiFact indica que ese número de nota ya está usado. Actualiza y vuelve a intentar.'), 409);
+    throw new AppError(errorMessage(created.body, `ApiFact rechazó la nota de crédito (${created.status}).`), created.status >= 400 && created.status < 500 ? 422 : 502);
+  }
+  return record(created.body, target.series, number, issueDate, payload);
 }

@@ -348,7 +348,7 @@ export default function Home() {
               {page === 'Almacenes' && <Warehouses state={state} command={command} saving={saving} notice={N} />}
               {page === 'Reparto' && <Dispatch state={state} command={command} saving={saving} notice={N} openDeliveries={() => go('Entregas')} />}
               {page === 'Caja' && <CashRegister state={state} command={command} saving={saving} reload={reload} notice={N} />}
-              {page === 'Comprobantes' && <FiscalPanel state={state} reload={reload} notice={N} />}
+              {page === 'Comprobantes' && <FiscalPanel state={state} reload={reload} notice={N} command={command} />}
               {page === 'Anulaciones' && <Cancellations state={state} command={command} saving={saving} reload={reload} notice={N} />}
               {page === 'Guias' && <TransportGuides state={state} command={command} saving={saving} reload={reload} notice={N} deliveries={ops.deliveries} sales={sales} />}
               {page === 'Cargos' && <RentalCharges state={state} command={command} saving={saving} reload={reload} notice={N} collect={() => go('Cobros')} />}

@@ -23,7 +23,7 @@ ApiFact calcula el IGV **por partida**, y VegaFact lo calculaba sobre el subtota
 
 **Emitir** reserva el número, registra el comprobante en ApiFact y lo vincula a la venta en una sola operación. Si se corta la conexión, no queda nada a medias. Al reintentar, si ApiFact ya lo había creado, VegaFact lo recupera con su número en lugar de emitir otro: cada venta tiene como máximo un comprobante.
 
-Una venta con comprobante electrónico ya no se puede anular como documento interno. Se corrige con una nota de crédito, todavía pendiente.
+Una venta con comprobante electrónico no se anula como documento interno: primero se emite su **nota de crédito** (ver abajo).
 
 ## Seguimiento
 
@@ -45,9 +45,27 @@ Una venta con comprobante electrónico ya no se puede anular como documento inte
 
 Debajo de la lista de comprobantes aparecen las fechas con boletas sin informar. **Crear resumen** agrupa todas las boletas pendientes de esa fecha (hasta 500) en un resumen de ApiFact (código RC-AAAAMMDD-n) y las marca "En resumen diario". Si la respuesta se pierde, el reintento devuelve el mismo resumen, porque las mismas boletas producen la misma clave de idempotencia. **Enviar a SUNAT** lo envía y SUNAT devuelve un ticket. **Consultar estado** pregunta por ese ticket; cuando SUNAT responde, el resultado (aceptado, observado o rechazado en beta) se copia a cada boleta del resumen. Lo que cubre un resumen no se puede cambiar ni borrar.
 
+## Notas de crédito
+
+Anulan **por completo** una factura o boleta ya aceptada por SUNAT. Las emiten el administrador y el contador con **Nota de crédito** en la fila del comprobante:
+
+- **Motivo:** `01` anulación de la operación o `06` devolución total, con su sustento.
+- **Productos:** se indica si los productos vuelven al almacén.
+- **Serie:** las notas de facturas usan una serie que empieza con F y las de boletas una que empieza con B, por ejemplo FC01 y BC01. Se configuran en Configuración → Series, con su propio correlativo.
+- **Contenido:** ApiFact copia el cliente y las partidas del comprobante original. Un comprobante admite una sola nota.
+- **Respuesta perdida:** si se corta la conexión, el reintento recupera la nota ya registrada sin usar otro número.
+
+Registrada la nota, la venta se **anula en VegaFact** con el retorno de existencias elegido. Si ese paso falla, se repite desde Ventas → Anulaciones, que ahora lista las ventas con nota de crédito.
+
+Las notas de **facturas** se envían a SUNAT desde la lista, como las facturas. Las de **boletas** se informan en el resumen diario de su fecha, junto con las boletas. El PDF de la nota indica el comprobante que modifica y el motivo.
+
 ## Pendiente de esta etapa
 
-Notas de crédito y débito, comunicaciones de baja, guías de remisión, conciliación programada en el servidor (sin pantalla abierta), y emisión en producción.
+- Notas parciales: devolución por ítem (07) o disminución de valor (09).
+- Notas de débito.
+- Comunicaciones de baja.
+- Conciliación programada en el servidor, sin la pantalla abierta.
+- Emisión en producción.
 
 ## Pruebas
 

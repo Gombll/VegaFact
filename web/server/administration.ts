@@ -61,11 +61,11 @@ export async function administrationCommand(ctx: CommandContext) {
       if (used && next !== Number(current.next_number)) throw new AppError('El correlativo ya no puede cambiar: la serie tiene comprobantes emitidos.');
       add('UPDATE fiscal_series SET next_number=?,active=? WHERE id=?', next, p.active === false || p.active === 'false' ? false : true, current.id);
     } else {
-      const type = choice(p.type, ['01', '03', '09'], 'Tipo de comprobante'), series = s('series', 4).toUpperCase();
-      // Invoices F…, receipts B…, dispatch guides T….
-      const prefix = { '01': 'F', '03': 'B', '09': 'T' }[type], name = { '01': 'facturas', '03': 'boletas', '09': 'guías de remisión' }[type];
+      const type = choice(p.type, ['01', '03', '07', '09'], 'Tipo de comprobante'), series = s('series', 4).toUpperCase();
+      // Invoices F…, receipts B…, dispatch guides T…; credit notes F… (of invoices) or B… (of receipts).
+      const prefix = { '01': 'F', '03': 'B', '07': '[FB]', '09': 'T' }[type], name = { '01': 'facturas', '03': 'boletas', '07': 'notas de crédito', '09': 'guías de remisión' }[type];
       if (!new RegExp(`^${prefix}[A-Z0-9]{3}$`).test(series))
-        throw new AppError(`La serie de ${name} empieza con ${prefix} y tiene 4 caracteres (ej. ${prefix}001).`);
+        throw new AppError(type === '07' ? 'La serie de notas de crédito empieza con F (notas de facturas) o B (notas de boletas) y tiene 4 caracteres (ej. FC01).' : `La serie de ${name} empieza con ${prefix} y tiene 4 caracteres (ej. ${prefix}001).`);
       if (await db.prepare('SELECT id FROM fiscal_series WHERE type=? AND series=?').bind(type, series).first()) throw new AppError('Esa serie ya está registrada.', 409);
       add('INSERT INTO fiscal_series (id,type,series,next_number) VALUES (?,?,?,?)', newId('SER'), type, series, next);
     }

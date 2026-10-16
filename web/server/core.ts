@@ -288,7 +288,7 @@ export async function readState(db: Database, actor: Actor) {
     'SELECT id,client_id AS client,label,address,contact,phone,ubigeo FROM client_address WHERE active ORDER BY rowid',
     finance ? 'SELECT id,type,series,next_number AS next,active FROM fiscal_series ORDER BY type,series' : 'SELECT id FROM fiscal_series WHERE false',
     finance
-      ? "SELECT id,sale_id AS sale,type,series,number,issue_date AS date,customer_doc AS customerDoc,customer_name AS customer,total_cents/100.0 AS total,status,response->>'message' AS message,updated_at AS updated FROM fiscal_document ORDER BY rowid DESC"
+      ? "SELECT id,sale_id AS sale,type,series,number,issue_date AS date,customer_doc AS customerDoc,customer_name AS customer,total_cents/100.0 AS total,status,response->>'message' AS message,reference_id AS reference,reason_code AS reason,updated_at AS updated FROM fiscal_document ORDER BY rowid DESC"
       : 'SELECT id FROM fiscal_document WHERE false',
     finance
       ? "SELECT id,code,reference_date AS date,cardinality(documents) AS documents,status,ticket,COALESCE(response->'response'->>'description',response->>'message') AS message FROM fiscal_summary ORDER BY rowid DESC"

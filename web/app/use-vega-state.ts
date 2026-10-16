@@ -31,7 +31,7 @@ export type Snapshot = {
   transportGuides: { id: string; status: string; source: string; sourceId: string | null; sale: string | null; date: string; start: string; reason: string; reasonNote: string; modality: string; recipientDoc: string; recipient: string; origin: string; originUbigeo: string; destination: string; destinationUbigeo: string; carrier: string; plate: string; driver: string; weight: number; packages: number; items: number; cancelReason: string | null;
     series: string | null; number: number | null; issuedOn: string | null; sunatStatus: string | null; qrLink: string | null; sunatMessage: string | null }[];
   fiscalSeries: { id: string; type: string; series: string; next: number; active: boolean }[];
-  fiscalDocuments: { id: string; sale: string; type: string; series: string; number: number; date: string; customerDoc: string; customer: string; total: number; status: string; message: string | null; updated: string }[];
+  fiscalDocuments: { id: string; sale: string; type: string; series: string; number: number; date: string; customerDoc: string; customer: string; total: number; status: string; message: string | null; reference: string | null; reason: string | null; updated: string }[];
   fiscalSummaries: { id: string; code: string; date: string; documents: number; status: string; ticket: string | null; message: string | null }[];
   apiFactReady: boolean;
   purchasePayments: { id: string; purchase: string; amount: number; date: string; method: string; reference: string }[];

@@ -204,9 +204,16 @@ export async function salesCommand(ctx: CommandContext) {
     const sale = await one('SELECT * FROM sale WHERE id=?', s('sale'));
     if (sale.state === 'Anulado')
       throw new AppError('El documento ya está anulado.');
-    if (sale.electronic_status !== 'No emitido')
+    // A sale with an electronic document is cancelled here only after a credit note annulled it.
+    if (
+      sale.electronic_status !== 'No emitido' &&
+      !(await db
+        .prepare("SELECT n.id FROM fiscal_document d JOIN fiscal_document n ON n.reference_id=d.id AND n.type='07' WHERE d.sale_id=?")
+        .bind(sale.id)
+        .first())
+    )
       throw new AppError(
-        'Este documento requiere el procedimiento de anulación electrónica.',
+        'La venta tiene un comprobante electrónico: emite primero su nota de crédito en Comprobantes.',
       );
     const reason = s('reason', 1000);
     const restore = choice(

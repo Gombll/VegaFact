@@ -5,11 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { limaDate } from '@/lib/dashboard';
-import { isFinalStatus, statusText, statusTone } from '@/lib/sunat-status';
+import { creditReasons, isAcceptedStatus, isFinalStatus, statusText, statusTone } from '@/lib/sunat-status';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { Snapshot, Command } from './use-vega-state';
 
 const money = (n: number | string) => new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(Number(n));
-const typeName = (t: string) => (t === '01' ? 'Factura' : t === '09' ? 'Guía de remisión' : 'Boleta');
+const typeName = (t: string) => (t === '01' ? 'Factura' : t === '07' ? 'Nota de crédito' : t === '09' ? 'Guía de remisión' : 'Boleta');
 /** Summary states before SUNAT answers; afterwards statusText. */
 const summaryLabel: Record<string, string> = {
   CREATED: 'Creado, sin enviar',
@@ -32,14 +33,17 @@ async function call(body: Record<string, unknown>) {
   return result;
 }
 
-export function FiscalPanel({ state, reload, notice }: { state: Snapshot; reload: () => Promise<void>; notice: (s: string) => void }) {
+export function FiscalPanel({ state, reload, notice, command }: { state: Snapshot; reload: () => Promise<void>; notice: (s: string) => void; command: Command }) {
+  const [crediting, setCrediting] = useState<Snapshot['fiscalDocuments'][number] | null>(null);
+  const noteOf = (d: Snapshot['fiscalDocuments'][number]) => state.fiscalDocuments.find((n) => n.type === '07' && n.reference === d.id);
+  const referenceOf = (n: Snapshot['fiscalDocuments'][number]) => state.fiscalDocuments.find((d) => d.id === n.reference);
   const [sale, setSale] = useState(''), [preview, setPreview] = useState<Preview | null>(null), [due, setDue] = useState(''), [busy, setBusy] = useState(''), [error, setError] = useState('');
   const id = useId();
   const can = ['Administrador', 'Contador'].includes(state.user.role);
   const issued = new Set(state.fiscalDocuments.map((d) => d.sale));
   const pending = state.sales.filter((s) => s.state !== 'Anulado' && !issued.has(s.id));
   // Receipts not yet in a summary, by issue date.
-  const pendingDays = [...state.fiscalDocuments.filter((d) => d.type === '03' && d.status === 'CREATED')
+  const pendingDays = [...state.fiscalDocuments.filter((d) => d.series.startsWith('B') && d.status === 'CREATED')
     .reduce((m, d) => m.set(d.date, (m.get(d.date) ?? 0) + 1), new Map<string, number>())].sort(([a], [b]) => a.localeCompare(b));
   // Results SUNAT has not settled yet are checked again every minute while this screen is open.
   // Only queries: nothing is ever resent automatically.
@@ -103,11 +107,12 @@ export function FiscalPanel({ state, reload, notice }: { state: Snapshot; reload
       <Table><TableHeader><TableRow><TableHead>Comprobante</TableHead><TableHead>Venta / cliente</TableHead><TableHead>Total</TableHead><TableHead>Estado</TableHead><TableHead>Acciones</TableHead></TableRow></TableHeader><TableBody>
         {state.fiscalDocuments.map((d) => <TableRow key={d.id}>
           <TableCell><strong>{typeName(d.type)} {d.series}-{d.number}</strong><small>{d.date}</small></TableCell>
-          <TableCell>{d.sale}<small>{d.customer} · {d.customerDoc}</small></TableCell>
+          <TableCell>{d.type === '07' ? <>Anula {referenceOf(d) ? `${referenceOf(d)!.series}-${referenceOf(d)!.number}` : ''}<small>{creditReasons[d.reason ?? ''] ?? ''} · {d.customer}</small></> : <>{d.sale}<small>{d.customer} · {d.customerDoc}{noteOf(d) ? ` · anulada con ${noteOf(d)!.series}-${noteOf(d)!.number}` : ''}</small></>}</TableCell>
           <TableCell>{money(d.total)}</TableCell>
           <TableCell><span className={'status ' + tone(d.status)}><i />{statusText(d.status)}</span>{d.message && <small>{d.message}</small>}</TableCell>
           <TableCell><div className="row-actions">
-            {can && d.type === '01' && d.status === 'CREATED' && <Button size="sm" disabled={!!busy} onClick={() => { void run(d.id, { action: 'submit', document: d.id }, (r) => `Envío: ${statusText(String(r.status))}.`); }}>{busy === d.id ? 'Enviando…' : 'Enviar a SUNAT'}</Button>}
+            {can && d.type !== '07' && isAcceptedStatus(d.status) && !noteOf(d) && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => setCrediting(d)}>Nota de crédito</Button>}
+            {can && d.series.startsWith('F') && d.status === 'CREATED' && <Button size="sm" disabled={!!busy} onClick={() => { void run(d.id, { action: 'submit', document: d.id }, (r) => `Envío: ${statusText(String(r.status))}.`); }}>{busy === d.id ? 'Enviando…' : 'Enviar a SUNAT'}</Button>}
             {can && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => { void run(d.id + '-r', { action: 'refresh', document: d.id }, (r) => `Estado: ${statusText(String(r.status))}.`); }}>Consultar estado</Button>}
             <a className="evidence-link" href={`/api/fiscal/${d.id}/files/pdf`}>PDF</a>
             <a className="evidence-link" href={`/api/fiscal/${d.id}/files/xml`}>XML</a>
@@ -116,11 +121,12 @@ export function FiscalPanel({ state, reload, notice }: { state: Snapshot; reload
         </TableRow>)}
         {!state.fiscalDocuments.length && <TableRow><TableCell colSpan={5}>Todavía no hay comprobantes electrónicos.</TableCell></TableRow>}
       </TableBody></Table>
+      <CreditNote doc={crediting} close={() => setCrediting(null)} reload={reload} notice={notice} command={command} />
       {(can && (pendingDays.length > 0 || state.fiscalSummaries.length > 0)) && <div className="fiscal-summaries">
         <h3>Resúmenes diarios de boletas</h3>
-        <p className="info-note">Las boletas se informan a SUNAT agrupadas por fecha de emisión, como máximo 7 días después.</p>
+        <p className="info-note">Las boletas y sus notas de crédito se informan a SUNAT agrupadas por fecha de emisión, como máximo 7 días después.</p>
         {pendingDays.map(([day, count]) => <div key={day} className="fiscal-summary-pending">
-          <span><strong>{day}</strong> · {count} {count === 1 ? 'boleta pendiente' : 'boletas pendientes'}</span>
+          <span><strong>{day}</strong> · {count} {count === 1 ? 'comprobante pendiente' : 'comprobantes pendientes'}</span>
           <Button size="sm" variant="outline" disabled={!!busy} onClick={() => { void run('rc-' + day, { action: 'summary', date: day }, (r) => `Resumen ${String(r.code)} creado.`); }}>{busy === 'rc-' + day ? 'Creando…' : 'Crear resumen'}</Button>
         </div>)}
         {state.fiscalSummaries.length > 0 && <Table><TableHeader><TableRow><TableHead>Resumen</TableHead><TableHead>Boletas</TableHead><TableHead>Estado</TableHead><TableHead>Acciones</TableHead></TableRow></TableHeader><TableBody>
@@ -139,6 +145,51 @@ export function FiscalPanel({ state, reload, notice }: { state: Snapshot; reload
   );
 }
 
+/**
+ * Credit note that annuls an accepted invoice or receipt in full. Once ApiFact registers it, the sale is
+ * cancelled in VegaFact with the chosen stock return; if that step fails it can be repeated from Ventas.
+ */
+function CreditNote({ doc, close, reload, notice, command }: { doc: Snapshot['fiscalDocuments'][number] | null; close: () => void; reload: () => Promise<void>; notice: (s: string) => void; command: Command }) {
+  const [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const id = useId();
+  const submit = async (form: HTMLFormElement) => {
+    if (!doc) return;
+    const data = new FormData(form), text = data.get('description'), description = typeof text === 'string' ? text : '';
+    setBusy(true); setError('');
+    try {
+      const note = await call({ action: 'credit-note', document: doc.id, reason: data.get('reason'), description });
+      const label = `${String(note.series)}-${String(note.number)}`;
+      try {
+        await command('Anular venta', { sale: doc.sale, reason: `Nota de crédito ${label}: ${description}`, stock: data.get('stock') });
+        notice(`Nota de crédito ${label} registrada y venta ${doc.sale} anulada.`);
+      } catch (e) {
+        notice(`Nota de crédito ${label} registrada. La venta no se anuló: ${e instanceof Error ? e.message : 'error'}. Anúlala desde Ventas.`);
+      }
+      await reload(); close();
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo emitir la nota.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Dialog open={!!doc} onOpenChange={(open) => { if (!open) { setError(''); close(); } }}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Nota de crédito para {doc ? `${typeName(doc.type).toLowerCase()} ${doc.series}-${doc.number}` : ''}</DialogTitle>
+          <DialogDescription>Anula el comprobante completo ({doc ? money(doc.total) : ''}). {doc?.series.startsWith('F') ? 'Después la envías a SUNAT desde esta lista.' : 'Se informa en el resumen diario de su fecha.'} La venta queda anulada en VegaFact.</DialogDescription></DialogHeader>
+        <form className="record-form quick-client-form" onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget); }}>
+          {error && <p role="alert" className="rental-charge-error">{error}</p>}
+          <label htmlFor={id + '-reason'}>Motivo
+            <select id={id + '-reason'} name="reason" required disabled={busy}>{Object.entries(creditReasons).map(([k, v]) => <option key={k} value={k}>{k} · {v}</option>)}</select>
+          </label>
+          <label htmlFor={id + '-desc'}>Sustento<Input id={id + '-desc'} name="description" minLength={3} maxLength={250} required disabled={busy} placeholder="Ej. Cliente desistió de la compra" /></label>
+          <label htmlFor={id + '-stock'}>Productos vendidos
+            <select id={id + '-stock'} name="stock" required disabled={busy}><option value="recibido">Volvieron al almacén</option><option value="sin-retorno">No vuelven</option></select>
+          </label>
+          <div className="form-actions"><Button type="button" variant="outline" onClick={close}>Volver</Button><Button type="submit" disabled={busy}>{busy ? 'Emitiendo…' : 'Emitir nota de crédito'}</Button></div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** Fiscal series per document type, with the next number to use (continuing any previous system). */
 export function FiscalSeries({ state, command, saving, notice }: { state: Snapshot; command: Command; saving: boolean; notice: (s: string) => void }) {
   const [error, setError] = useState('');
@@ -150,10 +201,10 @@ export function FiscalSeries({ state, command, saving, notice }: { state: Snapsh
   };
   const used = (s: Snapshot['fiscalSeries'][number]) => state.fiscalDocuments.some((d) => d.type === s.type && d.series === s.series);
   return (
-    <section className="panel operation-panel"><header className="operation-panel-heading"><Hash aria-hidden="true" /><div><h2>Series de comprobantes electrónicos</h2><p>Facturas con serie F (F001), boletas con serie B (B001) y guías de remisión con serie T (T001). Si ya emitías con otro sistema, el siguiente número debe continuar el último usado; después de emitir ya no puede cambiar.</p></div></header>
+    <section className="panel operation-panel"><header className="operation-panel-heading"><Hash aria-hidden="true" /><div><h2>Series de comprobantes electrónicos</h2><p>Facturas con serie F (F001), boletas con serie B (B001), notas de crédito con F o B según lo que anulan (FC01, BC01) y guías de remisión con serie T (T001). Si ya emitías con otro sistema, el siguiente número debe continuar el último usado; después de emitir ya no puede cambiar.</p></div></header>
       {error && <p role="alert" className="rental-charge-error">{error}</p>}
       <form className="record-form" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; void run(Object.fromEntries(new FormData(form)), form); }}>
-        <label htmlFor={id + '-type'}>Tipo<select id={id + '-type'} name="type" required disabled={saving}><option value="01">Factura</option><option value="03">Boleta</option><option value="09">Guía de remisión</option></select></label>
+        <label htmlFor={id + '-type'}>Tipo<select id={id + '-type'} name="type" required disabled={saving}><option value="01">Factura</option><option value="03">Boleta</option><option value="07">Nota de crédito</option><option value="09">Guía de remisión</option></select></label>
         <label htmlFor={id + '-series'}>Serie<Input id={id + '-series'} name="series" maxLength={4} pattern="[FBTfbt][A-Za-z0-9]{3}" placeholder="F001" required disabled={saving} /></label>
         <label htmlFor={id + '-next'}>Siguiente número<Input id={id + '-next'} name="next" type="number" min={1} step={1} defaultValue={1} required disabled={saving} /></label>
         <div className="form-actions"><Button type="submit" disabled={saving}>Agregar serie</Button></div>

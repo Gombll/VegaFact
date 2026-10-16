@@ -16,7 +16,7 @@ const navy = rgb(0.08, 0.15, 0.25),
 export type FiscalLine = { description: string; unitCode: string; quantity: string; unitValue: string; discount?: string; taxCategory: string };
 export type FiscalPdfSource = {
   company: { name: string; ruc: string; address: string };
-  type: '01' | '03';
+  type: '01' | '03' | '07';
   series: string;
   number: number;
   issueDate: string;
@@ -30,6 +30,8 @@ export type FiscalPdfSource = {
   status: string;
   /** Production documents are not supported yet; every printed document is marked as a test. */
   beta: boolean;
+  /** Credit notes: the document they modify and SUNAT's reason (catalog 09). */
+  note?: { reference: string; reasonCode: string; reason: string; description: string };
 };
 
 const unitNames: Record<string, string> = { MTQ: 'm3', KGM: 'kg', NIU: 'unidad', DAY: 'día', MON: 'mes', ZZ: 'servicio' };
@@ -54,9 +56,9 @@ function wrap(font: PDFFont, value: string, size: number, width: number, max = 3
   return lines.length > max ? [...lines.slice(0, max - 1), lines.slice(max - 1).join(' ').slice(0, 60) + '…'] : lines;
 }
 
-/** Printed representation of an electronic invoice or receipt, with the SUNAT QR. */
+/** Printed representation of an electronic invoice, receipt or credit note, with the SUNAT QR. */
 export async function buildFiscalPdf(s: FiscalPdfSource) {
-  const name = s.type === '01' ? 'FACTURA ELECTRÓNICA' : 'BOLETA DE VENTA ELECTRÓNICA';
+  const name = s.type === '01' ? 'FACTURA ELECTRÓNICA' : s.type === '07' ? 'NOTA DE CRÉDITO ELECTRÓNICA' : 'BOLETA DE VENTA ELECTRÓNICA';
   const code = `${s.series}-${String(s.number).padStart(8, '0')}`;
   const pdf = await PDFDocument.create();
   pdf.setTitle(`${name} ${code}`);
@@ -77,7 +79,7 @@ export async function buildFiscalPdf(s: FiscalPdfSource) {
   wrap(font, s.company.address || '', 9, 300, 2).forEach((l, i) => text(l, 40, 772 - i * 12, 9, false, muted));
   page.drawRectangle({ x: 365, y: 735, width: 190, height: 72, borderColor: navy, borderWidth: 1 });
   [`RUC ${s.company.ruc}`, name, code].forEach((value, i) => {
-    const size = i === 1 ? (s.type === '01' ? 11 : 9.5) : 11;
+    const size = i === 1 ? (s.type === '03' ? 9.5 : s.type === '07' ? 9 : 11) : 11;
     const w = bold.widthOfTextAtSize(clean(value), size);
     text(value, 460 - w / 2, 788 - i * 20, size, true, i === 1 ? blue : navy);
   });
@@ -95,7 +97,7 @@ export async function buildFiscalPdf(s: FiscalPdfSource) {
     ['Cliente', s.customer.name],
     ['Moneda', 'Soles (PEN)'],
     ['Dirección', s.customer.address || '—'],
-    ['Forma de pago', s.payment.condition === 'Credito' ? 'Crédito' : 'Contado'],
+    s.note ? ['Modifica a', s.note.reference] : ['Forma de pago', s.payment.condition === 'Credito' ? 'Crédito' : 'Contado'],
   ];
   for (let i = 0; i < facts.length; i += 2) {
     for (const [column, pair] of [facts[i], facts[i + 1]].entries()) {
@@ -105,8 +107,15 @@ export async function buildFiscalPdf(s: FiscalPdfSource) {
     }
     y -= 15;
   }
-  text(`Venta interna ${s.sale}`, 40, y, 8, false, muted);
-  y -= 22;
+  if (s.note) {
+    text(`Motivo ${s.note.reasonCode} · ${s.note.reason}`, 40, y, 8.5, true);
+    y -= 12;
+    wrap(font, s.note.description, 8, 515, 2).forEach((l) => { text(l, 40, y, 8, false, muted); y -= 11; });
+    y -= 11;
+  } else {
+    text(`Venta interna ${s.sale}`, 40, y, 8, false, muted);
+    y -= 22;
+  }
 
   // Lines.
   // Right edges for the numeric columns.

@@ -15,7 +15,7 @@ import { buildReport } from '../server/reports.ts';
 import { suggestGuide } from '../server/transport-guides.ts';
 import { guidePdf } from '../server/guide-pdf.ts';
 import { issueGuide, followGuide, guideFile, setSunatApiCredentials } from '../server/guide-emission.ts';
-import { previewFiscal, issueFiscal, followFiscal, fiscalFile, fiscalStatus, setFiscalCredentials, createSummary, followSummary } from '../server/fiscal.ts';
+import { previewFiscal, issueFiscal, followFiscal, fiscalFile, fiscalStatus, setFiscalCredentials, createSummary, followSummary, issueCreditNote } from '../server/fiscal.ts';
 import { createServer } from 'node:http';
 import { createCipheriv, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -344,7 +344,7 @@ try {
   let apiKey='issuer-test-key-'+randomUUID();
   // A fresh valid RUC per run, so the real ApiFact can be reused between runs.
   const randomRuc=()=>{ const base='20'+String(Math.floor(Math.random()*1e8)).padStart(8,'0'); const sum=[5,4,3,2,7,6,5,4,3,2].reduce((n,w,i)=>n+w*Number(base[i]),0); return base+String((11-sum%11)%10); };
-  const remoteDocs=new Map(), keys=new Map(); let dropNext=false;
+  const remoteDocs=new Map(), keys=new Map(); let dropNext=false, dropNote=false;
   const r2=(n)=>Math.round(n*100+Number.EPSILON*100)/100;
   const totalsOf=(body)=>{ let subtotal=0,tax=0; for(const l of body.lines){ const base=r2(r2(Number(l.quantity)*Number(l.unitValue))-Number(l.discount||0)); subtotal+=base; tax+=l.taxCategory==='10'?r2(base*0.18):0; } return {subtotal:subtotal.toFixed(2),tax:r2(tax).toFixed(2),total:r2(subtotal+tax).toFixed(2)}; };
   let certified=false; const summaries=new Map(), summaryKeys=new Map();
@@ -372,13 +372,27 @@ try {
     if(req.method==='PUT'&&url.pathname==='/v1/issuer/credentials'){ if(body.solUser!=='MODDATOS'||!body.certificatePem.includes('BEGIN CERTIFICATE')) return send(400,{message:'Certificado o clave privada inválidos'}); certified=true; return send(200,{configured:true,environment:'beta',expiresAt:'2027-01-01T00:00:00.000Z'}); }
     const sum=url.pathname.match(/^\/v1\/summaries(?:\/([^/]+)(\/submit|\/refresh)?)?$/);
     if(sum&&req.method==='POST'&&!sum[1]){ const key=req.headers['idempotency-key']; if(summaryKeys.has(key)) return send(201,{...summaries.get(summaryKeys.get(key)),replayed:true});
-      const members=body.documentIds.map(id=>remoteDocs.get(id)); if(members.some(d=>!d||d.type!=='03'||d.issueDate!==body.referenceDate)) return send(422,{message:'El resumen requiere boletas en PEN emitidas en la fecha de referencia'});
+      const members=body.documentIds.map(id=>remoteDocs.get(id)); if(members.some(d=>!d||!d.series.startsWith('B')||d.issueDate!==body.referenceDate)) return send(422,{message:'El resumen requiere boletas en PEN emitidas en la fecha de referencia'});
       const s={id:randomUUID(),code:'RC-'+body.referenceDate.replaceAll('-','')+'-'+(summaries.size+1),referenceDate:body.referenceDate,status:'CREATED',ticket:null,documentIds:body.documentIds}; summaries.set(s.id,s); summaryKeys.set(key,s.id); return send(201,{...s,replayed:false}); }
     if(sum&&sum[1]){ const s=summaries.get(sum[1]); if(!s) return send(404,{message:'Resumen no encontrado'});
       if(sum[2]&&body?.confirmBeta!==true) return send(400,{code:'VALIDATION_ERROR',errors:[{field:'confirmBeta',message:'Invalid input: expected true'}]});
       if(sum[2]==='/submit'){ s.status='PENDING'; s.ticket='T-'+s.code; }
       if(sum[2]==='/refresh'){ s.status='ACCEPTED'; s.response={code:'0',description:'El Resumen diario ha sido aceptado'}; for(const id of s.documentIds) remoteDocs.get(id).status='ACCEPTED'; }
       return send(200,s); }
+    // Credit notes like ApiFact: on an accepted document of the same letter, once, copying its customer and lines.
+    const notesOf=url.pathname.match(/^\/v1\/documents\/([^/]+)\/notes$/);
+    if(req.method==='GET'&&notesOf) return send(200,{documentId:notesOf[1],notes:[...remoteDocs.values()].filter(d=>d.note?.reference?.documentId===notesOf[1]).map(d=>({id:d.id,type:d.type,series:d.series,number:d.number,status:d.status,reasonCode:d.note.reasonCode,voided:false}))});
+    if(req.method==='POST'&&url.pathname==='/v1/notes'){
+      const key=req.headers['idempotency-key']; if(keys.has(key)) return send(201,remoteDocs.get(keys.get(key)));
+      const ref=remoteDocs.get(body.referenceDocumentId); if(!ref) return send(404,{code:'NOTE_REFERENCE_NOT_FOUND',message:'Comprobante referenciado no encontrado'});
+      if(ref.status!=='ACCEPTED') return send(422,{code:'NOTE_REFERENCE_NOT_ACCEPTED',message:'La factura debe tener CDR de aceptación u observación antes de emitir una nota'});
+      if(body.series[0]!==(ref.type==='01'?'F':'B')) return send(422,{code:'NOTE_SERIES_MISMATCH',message:'Usa serie F para notas de facturas y serie B para notas de boletas'});
+      if([...remoteDocs.values()].some(d=>d.note?.reference?.documentId===ref.id)) return send(409,{code:'NOTE_REFERENCE_ALREADY_CREDITED',message:'La factura ya tiene notas de crédito'});
+      const n={id:randomUUID(),type:'07',series:body.series,number:body.number,issueDate:body.issueDate,status:'CREATED',environment:'beta',customer:ref.customer,lines:ref.lines,totals:ref.totals,source:{kind:'note',reference:'note-'+body.number},note:{reasonCode:body.reasonCode,description:body.description,reference:{documentId:ref.id,type:ref.type,series:ref.series,number:ref.number,issueDate:ref.issueDate}}};
+      remoteDocs.set(n.id,n); keys.set(key,n.id);
+      if(dropNote){ dropNote=false; return req.socket.destroy(); }
+      return send(201,n);
+    }
     if(doc){ const d=remoteDocs.get(doc[1]); if(!d) return send(404,{message:'Not found'});
       if(doc[2]==='/submit'&&body?.confirmBeta!==true) return send(400,{statusCode:400,code:'VALIDATION_ERROR',errors:[{field:'confirmBeta',message:'Invalid input: expected true'}]});
       if(doc[2]==='/submit'){ d.status='ACCEPTED'; d.response={code:'0',description:'La Factura ha sido aceptada'}; return send(200,d); }
@@ -411,7 +425,7 @@ try {
     assert.equal(st.sales.find(x=>x.id===invoiceSale).electronic,'Emitido');
     assert.equal(st.fiscalSeries.find(x=>x.series==='F001').next,101);
     await assert.rejects(fiscal(issueFiscal,{sale:invoiceSale}),/ya tiene un comprobante/);
-    await assert.rejects(run('backend-a','Anular venta',{sale:invoiceSale,reason:'x',stock:'sin-retorno'}),/anulación electrónica/);
+    await assert.rejects(run('backend-a','Anular venta',{sale:invoiceSale,reason:'x',stock:'sin-retorno'}),/nota de crédito/);
     await assert.rejects(run('backend-a','Serie fiscal',{target:st.fiscalSeries.find(x=>x.series==='F001').id,next:5}),/ya no puede cambiar/);
     // Beta certificate: validated by ApiFact, never stored by VegaFact.
     assert.equal((await context('backend-a',(db,actor)=>fiscalStatus(db,actor))).credentialsConfigured,false);
@@ -480,7 +494,7 @@ try {
     await assert.rejects(fiscal(createSummary,{date:'2099-01-01'}),/futura/);
     const summary=await fiscal(createSummary,{date:day});
     assert.deepEqual([summary.documents,summary.status],[1,'CREATED']);
-    await assert.rejects(fiscal(createSummary,{date:day}),/No hay boletas pendientes/);
+    await assert.rejects(fiscal(createSummary,{date:day}),/No hay boletas/);
     st=await snapshot('backend-a');
     assert.equal(st.fiscalDocuments.find(x=>x.id===receipt.id).status,'SUMMARY_RESERVED');
     assert.deepEqual([st.fiscalSummaries[0].code.startsWith('RC-'),st.fiscalSummaries[0].documents],[true,1]);
@@ -493,6 +507,41 @@ try {
     await assert.rejects(admin.query("DELETE FROM vega.fiscal_summary WHERE company_id='backend-a'"),/fiscal_history_immutable/);
     await assert.rejects(admin.query("UPDATE vega.fiscal_summary SET documents='{}' WHERE company_id='backend-a'"),/fiscal_history_immutable/);
     await assert.rejects(admin.query("UPDATE vega.fiscal_document SET total_cents=1"),/fiscal_history_immutable|fiscal_document_totals/);
+    if(!e2e){
+      // Credit notes annul an accepted invoice or receipt in full; then the sale is cancelled internally.
+      await assert.rejects(run('backend-a','Anular venta',{sale:invoiceSale,reason:'Error',stock:'sin-retorno'}),/nota de crédito/);
+      await assert.rejects(fiscal(issueCreditNote,{document:issued.id,reason:'01',description:'Cliente desistió'}),/serie de notas de crédito que empiece con F/);
+      await assert.rejects(run('backend-a','Serie fiscal',{type:'07',series:'TC01',next:1}),/empieza con F/);
+      await run('backend-a','Serie fiscal',{type:'07',series:'FC01',next:1});
+      await run('backend-a','Serie fiscal',{type:'07',series:'BC01',next:1});
+      await assert.rejects(fiscal(issueCreditNote,{document:issued.id,reason:'02',description:'Cliente desistió'}),/motivo/);
+      await assert.rejects(context('backend-a',(db,actor)=>issueCreditNote(db,{...actor,role:'Vendedor'},{document:issued.id,reason:'01',description:'Cliente desistió'})),/no permite/);
+      const note=await fiscal(issueCreditNote,{document:issued.id,reason:'01',description:'Cliente desistió de la compra'});
+      assert.deepEqual([note.series,note.number,note.status,note.sale],['FC01',1,'CREATED',invoiceSale]);
+      await assert.rejects(fiscal(issueCreditNote,{document:issued.id,reason:'06',description:'Otra vez'}),/ya tiene una nota/);
+      await run('backend-a','Anular venta',{sale:invoiceSale,reason:'Nota de crédito FC01-1',stock:'sin-retorno'});
+      st=await snapshot('backend-a');
+      const noteRow=st.fiscalDocuments.find(x=>x.id===note.id);
+      assert.deepEqual([noteRow.type,noteRow.reference,noteRow.reason,Number(noteRow.total)],['07',issued.id,'01',Number(st.fiscalDocuments.find(x=>x.id===issued.id).total)]);
+      assert.equal(st.sales.find(x=>x.id===invoiceSale).state,'Anulado');
+      assert.equal(st.fiscalSeries.find(x=>x.series==='FC01').next,2);
+      // A note of an invoice is sent on its own; its PDF names the document it annuls.
+      assert.equal((await context('backend-a',(db,actor)=>followFiscal(db,actor,{document:note.id},'submit'))).status,'ACCEPTED');
+      const notePdf=await context('backend-a',(db,actor)=>fiscalFile(db,actor,note.id,'pdf'));
+      assert.equal((await PDFDocument.load(notePdf.bytes)).getTitle(),'NOTA DE CRÉDITO ELECTRÓNICA FC01-00000001');
+      await assert.rejects(admin.query("UPDATE vega.fiscal_document SET reason_code='06' WHERE company_id='backend-a' AND id=$1",[note.id]),/fiscal_history_immutable/);
+      // Note of a receipt: the answer is lost, the retry adopts the registered note; it goes in the daily summary.
+      dropNote=true;
+      await assert.rejects(fiscal(issueCreditNote,{document:receipt.id,reason:'06',description:'Devolución del cilindro'}),/No se pudo conectar/);
+      const receiptNote=await fiscal(issueCreditNote,{document:receipt.id,reason:'06',description:'Devolución del cilindro'});
+      assert.deepEqual([receiptNote.series,receiptNote.number],['BC01',1]);
+      assert.equal([...remoteDocs.values()].filter(d=>d.type==='07').length,2);
+      await assert.rejects(context('backend-a',(db,actor)=>followFiscal(db,actor,{document:receiptNote.id},'submit')),/resumen diario/);
+      const noteSummary=await fiscal(createSummary,{date:today()});
+      assert.equal(noteSummary.documents,1);
+      st=await snapshot('backend-a');
+      assert.equal(st.fiscalDocuments.find(x=>x.id===receiptNote.id).status,'SUMMARY_RESERVED');
+    }
     assert.equal((await snapshot('backend-b')).fiscalDocuments.length,0);
   } finally { if(!e2e) await new Promise(r=>mock.close(r)); }
 
