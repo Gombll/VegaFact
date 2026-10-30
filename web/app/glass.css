@@ -719,3 +719,13 @@ option { color: var(--vf-ink); background: var(--vf-surface); }
 .record-form .guide-modality__option { display: flex; flex-direction: row; align-items: flex-start; gap: 12px; }
 .record-form .guide-modality__option input[type='radio'] { margin-top: 3px; flex: none; width: 16px; height: 16px; }
 .row-actions .evidence-link { gap: 5px; }
+
+/* Credit and debit notes: original lines or new charges inside the dialog. */
+.note-dialog { max-width: 680px; max-height: calc(100dvh - 32px); overflow-y: auto; }
+.note-dialog td [data-slot='input'] { min-width: 96px; max-width: 140px; }
+.note-charges { display: grid; gap: 10px; }
+.note-charge { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+@media (max-width: 560px) { .note-charge { grid-template-columns: 1fr 1fr; } .note-charge > label:first-child { grid-column: 1 / -1; } }
+.note-charge > [data-slot='button'] { min-height: 44px; }
+.note-charges > [data-slot='button'] { justify-self: start; }
+@media (max-width: 560px) { .note-dialog th, .note-dialog td { white-space: normal; } .note-dialog td [data-slot='input'] { min-width: 72px; } }

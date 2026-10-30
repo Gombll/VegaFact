@@ -16,7 +16,7 @@ const navy = rgb(0.08, 0.15, 0.25),
 export type FiscalLine = { description: string; unitCode: string; quantity: string; unitValue: string; discount?: string; taxCategory: string };
 export type FiscalPdfSource = {
   company: { name: string; ruc: string; address: string };
-  type: '01' | '03' | '07';
+  type: '01' | '03' | '07' | '08';
   series: string;
   number: number;
   issueDate: string;
@@ -30,7 +30,7 @@ export type FiscalPdfSource = {
   status: string;
   /** Production documents are not supported yet; every printed document is marked as a test. */
   beta: boolean;
-  /** Credit notes: the document they modify and SUNAT's reason (catalog 09). */
+  /** Credit and debit notes: the document they modify and SUNAT's reason (catalog 09 or 10). */
   note?: { reference: string; reasonCode: string; reason: string; description: string };
 };
 
@@ -56,9 +56,9 @@ function wrap(font: PDFFont, value: string, size: number, width: number, max = 3
   return lines.length > max ? [...lines.slice(0, max - 1), lines.slice(max - 1).join(' ').slice(0, 60) + '…'] : lines;
 }
 
-/** Printed representation of an electronic invoice, receipt or credit note, with the SUNAT QR. */
+/** Printed representation of an electronic invoice, receipt, credit or debit note, with the SUNAT QR. */
 export async function buildFiscalPdf(s: FiscalPdfSource) {
-  const name = s.type === '01' ? 'FACTURA ELECTRÓNICA' : s.type === '07' ? 'NOTA DE CRÉDITO ELECTRÓNICA' : 'BOLETA DE VENTA ELECTRÓNICA';
+  const name = s.type === '01' ? 'FACTURA ELECTRÓNICA' : s.type === '07' ? 'NOTA DE CRÉDITO ELECTRÓNICA' : s.type === '08' ? 'NOTA DE DÉBITO ELECTRÓNICA' : 'BOLETA DE VENTA ELECTRÓNICA';
   const code = `${s.series}-${String(s.number).padStart(8, '0')}`;
   const pdf = await PDFDocument.create();
   pdf.setTitle(`${name} ${code}`);
@@ -79,7 +79,7 @@ export async function buildFiscalPdf(s: FiscalPdfSource) {
   wrap(font, s.company.address || '', 9, 300, 2).forEach((l, i) => text(l, 40, 772 - i * 12, 9, false, muted));
   page.drawRectangle({ x: 365, y: 735, width: 190, height: 72, borderColor: navy, borderWidth: 1 });
   [`RUC ${s.company.ruc}`, name, code].forEach((value, i) => {
-    const size = i === 1 ? (s.type === '03' ? 9.5 : s.type === '07' ? 9 : 11) : 11;
+    const size = i === 1 ? (s.type === '03' ? 9.5 : s.type === '07' || s.type === '08' ? 9 : 11) : 11;
     const w = bold.widthOfTextAtSize(clean(value), size);
     text(value, 460 - w / 2, 788 - i * 20, size, true, i === 1 ? blue : navy);
   });

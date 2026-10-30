@@ -31,8 +31,10 @@ export type Snapshot = {
   transportGuides: { id: string; status: string; source: string; sourceId: string | null; sale: string | null; date: string; start: string; reason: string; reasonNote: string; modality: string; recipientDoc: string; recipient: string; origin: string; originUbigeo: string; destination: string; destinationUbigeo: string; carrier: string; plate: string; driver: string; weight: number; packages: number; items: number; cancelReason: string | null;
     series: string | null; number: number | null; issuedOn: string | null; sunatStatus: string | null; qrLink: string | null; sunatMessage: string | null }[];
   fiscalSeries: { id: string; type: string; series: string; next: number; active: boolean }[];
-  fiscalDocuments: { id: string; sale: string; type: string; series: string; number: number; date: string; customerDoc: string; customer: string; total: number; status: string; message: string | null; reference: string | null; reason: string | null; updated: string }[];
-  fiscalSummaries: { id: string; code: string; date: string; documents: number; status: string; ticket: string | null; message: string | null }[];
+  fiscalDocuments: { id: string; sale: string; type: string; series: string; number: number; date: string; customerDoc: string; customer: string; total: number; status: string; message: string | null; reference: string | null; reason: string | null; annulled: boolean;
+    lines: { sku: string; description: string; unitCode: string; quantity: string; unitValue: string; discount?: string; taxCategory: string }[] | null; updated: string }[];
+  fiscalSummaries: { id: string; code: string; date: string; documents: number; annulments: string[]; annulReason: string | null; status: string; ticket: string | null; message: string | null }[];
+  fiscalVoids: { id: string; document: string; code: string; date: string; reason: string; status: string; ticket: string | null; message: string | null }[];
   apiFactReady: boolean;
   purchasePayments: { id: string; purchase: string; amount: number; date: string; method: string; reference: string }[];
   guaranteeTransactions: {
@@ -130,7 +132,7 @@ const empty: Snapshot = {
   evidence: [],
   drivers: [], routes: [], routeStops: [], vehicles: [], incidents: [],
   warehouses: [], warehouseStock: [], transfers: [],
-  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [], purchaseOrders: [], purchaseOrderLines: [], purchaseReturns: [], supplierRefunds: [], inventoryCounts: [], inventoryCountLines: [], clientAddresses: [], fiscalSeries: [], fiscalDocuments: [], fiscalSummaries: [], carriers: [], transportGuides: [], apiFactReady: false,
+  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [], purchaseOrders: [], purchaseOrderLines: [], purchaseReturns: [], supplierRefunds: [], inventoryCounts: [], inventoryCountLines: [], clientAddresses: [], fiscalSeries: [], fiscalDocuments: [], fiscalSummaries: [], fiscalVoids: [], carriers: [], transportGuides: [], apiFactReady: false,
   guaranteeTransactions: [],
   penaltyCharges: [],
   cashSessions: [],

@@ -98,8 +98,8 @@ export function Cancellations({
               <option value="">Selecciona un documento vigente</option>
               {state.sales
                 .filter(
-                  // Sales with an electronic document are listed once a credit note annulled it.
-                  (s) => s.state !== 'Anulado' && (s.electronic === 'No emitido' || state.fiscalDocuments.some((d) => d.sale === s.id && state.fiscalDocuments.some((n) => n.type === '07' && n.reference === d.id))),
+                  // Sales with an electronic document are listed once that document was annulled (total note or baja).
+                  (s) => s.state !== 'Anulado' && (s.electronic === 'No emitido' || state.fiscalDocuments.some((d) => d.sale === s.id && d.annulled)),
                 )
                 .map((s) => (
                   <option key={s.id} value={s.id}>

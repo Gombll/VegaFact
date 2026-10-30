@@ -288,13 +288,16 @@ export async function readState(db: Database, actor: Actor) {
     'SELECT id,client_id AS client,label,address,contact,phone,ubigeo FROM client_address WHERE active ORDER BY rowid',
     finance ? 'SELECT id,type,series,next_number AS next,active FROM fiscal_series ORDER BY type,series' : 'SELECT id FROM fiscal_series WHERE false',
     finance
-      ? "SELECT id,sale_id AS sale,type,series,number,issue_date AS date,customer_doc AS customerDoc,customer_name AS customer,total_cents/100.0 AS total,status,response->>'message' AS message,reference_id AS reference,reason_code AS reason,updated_at AS updated FROM fiscal_document ORDER BY rowid DESC"
+      ? "SELECT id,sale_id AS sale,type,series,number,issue_date AS date,customer_doc AS customerDoc,customer_name AS customer,total_cents/100.0 AS total,status,response->>'message' AS message,reference_id AS reference,reason_code AS reason,fiscal_annulled(company_id,id) AS annulled,payload->'lines' AS lines,updated_at AS updated FROM fiscal_document ORDER BY rowid DESC"
       : 'SELECT id FROM fiscal_document WHERE false',
     finance
-      ? "SELECT id,code,reference_date AS date,cardinality(documents) AS documents,status,ticket,COALESCE(response->'response'->>'description',response->>'message') AS message FROM fiscal_summary ORDER BY rowid DESC"
+      ? "SELECT id,code,reference_date AS date,cardinality(documents) AS documents,annulments,annul_reason AS annulReason,status,ticket,COALESCE(response->'response'->>'description',response->>'message') AS message FROM fiscal_summary ORDER BY rowid DESC"
       : 'SELECT id FROM fiscal_summary WHERE false',
     'SELECT id,ruc,name,mtc,active FROM carrier ORDER BY active DESC,name',
     "SELECT id,status,source_kind AS source,source_id AS sourceId,sale_id AS sale,issue_date AS date,start_date AS start,reason,reason_note AS reasonNote,modality,recipient_doc AS recipientDoc,recipient_name AS recipient,origin_address AS origin,origin_ubigeo AS originUbigeo,destination_address AS destination,destination_ubigeo AS destinationUbigeo,carrier_name AS carrier,vehicle_plate AS plate,driver_name AS driver,gross_weight_kg AS weight,packages,jsonb_array_length(lines) AS items,cancel_reason AS cancelReason,series,number,issued_on AS issuedOn,sunat_status AS sunatStatus,qr_link AS qrLink,sunat_response->'response'->>'description' AS sunatMessage FROM transport_guide ORDER BY rowid DESC LIMIT 500",
+    finance
+      ? "SELECT id,document_id AS document,code,reference_date AS date,reason,status,ticket,COALESCE(response->'response'->>'description',response->>'message') AS message FROM fiscal_void ORDER BY rowid DESC"
+      : 'SELECT id FROM fiscal_void WHERE false',
   ];
   const r = await db.batch(queries.map((q) => db.prepare(q)));
   const company = r[0].results[0] as Record<string, unknown>;
@@ -363,6 +366,7 @@ export async function readState(db: Database, actor: Actor) {
     fiscalSummaries: r[45].results,
     carriers: r[46].results,
     transportGuides: r[47].results,
+    fiscalVoids: r[48].results,
     // Shown in the interface only: issuing requires an ApiFact issuer linked to this company.
     apiFactReady: Boolean(process.env.APIFACT_BASE_URL && process.env.APIFACT_ENCRYPTION_KEY),
   };

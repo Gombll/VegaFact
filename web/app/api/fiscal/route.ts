@@ -1,7 +1,7 @@
 import { AppError, authenticate } from '@/server/core';
 import { sameOrigin } from '@/server/deployment';
 import { database, withRequest } from '@/server/db';
-import { createSummary, fiscalStatus, followFiscal, followSummary, issueCreditNote, issueFiscal, previewFiscal, setFiscalCredentials } from '@/server/fiscal';
+import { createSummary, fiscalStatus, followFiscal, followSummary, followVoid, issueFiscal, issueNote, previewFiscal, previewNote, setFiscalCredentials, voidFiscal } from '@/server/fiscal';
 import { followGuide, issueGuide, setSunatApiCredentials } from '@/server/guide-emission';
 
 export const dynamic = 'force-dynamic';
@@ -23,7 +23,11 @@ async function handlePOST(request: Request) {
     const result =
       input.action === 'preview' ? await previewFiscal(db, actor, input)
       : input.action === 'issue' ? await issueFiscal(db, actor, input)
-      : input.action === 'credit-note' ? await issueCreditNote(db, actor, input)
+      : input.action === 'note-preview' ? await previewNote(db, actor, input)
+      : input.action === 'note' ? await issueNote(db, actor, input)
+      : input.action === 'void' ? await voidFiscal(db, actor, input)
+      : input.action === 'void-submit' ? await followVoid(db, actor, input, 'submit')
+      : input.action === 'void-refresh' ? await followVoid(db, actor, input, 'refresh')
       : input.action === 'submit' || input.action === 'refresh' ? await followFiscal(db, actor, input, input.action)
       : input.action === 'summary' ? await createSummary(db, actor, input)
       : input.action === 'summary-submit' ? await followSummary(db, actor, input, 'submit')
