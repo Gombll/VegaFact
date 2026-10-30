@@ -1,9 +1,9 @@
 'use client';
-import { Receipt, KeyRound, Cylinder, Wrench, Wallet, ArrowUpRight, Clock, Package, FileBadge, CheckCircle2 } from 'lucide-react';
+import { Wrench, Wallet, ArrowUpRight, Clock, Package, FileBadge } from 'lucide-react';
 import { isRejectedStatus } from '@/lib/sunat-status';
 import { balance } from '@/lib/operations';
 import { inspectionAlerts, overdueText } from '@/lib/maintenance';
-import { cash, Badge, Data } from './shared';
+import { cash, Badge, Data, GasRider, gasKey, gasSymbol } from './shared';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 import type { HomeContext } from './use-home-context';
@@ -25,203 +25,123 @@ export function DashboardView(ctx: HomeContext) {
     { count: unpaid, title: plural(unpaid, 'venta por cobrar', 'ventas por cobrar'), sub: 'Revisa los saldos de tus clientes', link: 'Gestionar cobros', target: 'Cobros', Icon: Wallet, tone: 'success' },
     { count: rejected + unsent, title: plural(rejected + unsent, 'comprobante electrónico por atender', 'comprobantes electrónicos por atender'), sub: [rejected && plural(rejected, 'rechazado', 'rechazados'), unsent && plural(unsent, 'sin enviar', 'sin enviar')].filter(Boolean).join(' · '), link: 'Ver comprobantes', target: 'Comprobantes', Icon: FileBadge, tone: 'danger' },
   ].filter((a) => a.count > 0);
+  const activeRentals = rentals.filter((r) => !['Devuelto', 'Cancelado'].includes(r.state)).length;
+  // Bottles counted by state, in the order a warehouse reads its tray.
+  const byState = Object.entries(bottles.reduce<Record<string, number>>((acc, b) => ({ ...acc, [b.state]: (acc[b.state] ?? 0) + 1 }), {}))
+    .sort((x, y) => y[1] - x[1]);
+  const gases = ops.products.filter((p) => p.kind === 'Gas');
   return (
-    <>
-      <section className="metrics">
-        {[
-          [
-            'Ventas de hoy',
-            cash(summary.daily),
-            plural(summary.count, 'documento', 'documentos') +
-              ' · mes: ' +
-              cash(summary.monthly),
-            Receipt,
-          ],
-          [
-            'Cuentas por cobrar',
-            cash(pending),
-            'Saldos pendientes de clientes',
-            Wallet,
-          ],
-          [
-            'Botellas disponibles',
-            available.length + ' / ' + bottles.length,
-            'Listas para una nueva entrega',
-            Cylinder,
-          ],
-          [
-            'Alquileres activos',
-            String(
-              rentals.filter(
-                (r) => !['Devuelto', 'Cancelado'].includes(r.state),
-              ).length,
-            ),
-            overdueRentals ? plural(overdueRentals, 'devolución fuera de plazo', 'devoluciones fuera de plazo') : 'Todas dentro de plazo',
-            KeyRound,
-          ],
-        ].map(([title, val, note, Icon]) => {
-          const I = Icon as typeof Receipt;
-          return (
-            <div className="metric" key={String(title)}>
-              <div>
-                <span>{String(title)}</span>
-                <I size={18} />
-              </div>
-              <strong>{String(val)}</strong>
-              <small>{String(note)}</small>
-            </div>
-          );
-        })}
+    <div className="ledger-desk">
+      <section className="panel ledger" aria-labelledby="ledger-title">
+        <div className="section-heading">
+          <h2 id="ledger-title">Libro del día</h2>
+          <span className="period">{summary.today}</span>
+        </div>
+        <dl className="ledger-lines ledger-lines--figures">
+          <div><dt>Ventas de hoy<small>{plural(summary.count, 'documento', 'documentos')}</small></dt><dd>{cash(summary.daily)}</dd></div>
+          <div><dt>Ventas del mes</dt><dd>{cash(summary.monthly)}</dd></div>
+          <div><dt>Por cobrar<small>Saldos pendientes de clientes</small></dt><dd>{cash(pending)}</dd></div>
+          <div><dt>Botellas disponibles<small>Listas para una nueva entrega</small></dt><dd>{available.length}<span className="ledger-of"> de {bottles.length}</span></dd></div>
+          <div><dt>Alquileres activos<small>{overdueRentals ? plural(overdueRentals, 'devolución fuera de plazo', 'devoluciones fuera de plazo') : 'Todas dentro de plazo'}</small></dt><dd>{activeRentals}</dd></div>
+        </dl>
       </section>
-      <div className="dashboard-grid">
-        <section className="panel">
-          <div className="section-heading">
-            <div>
-              <h2>Ventas de la semana</h2>
-              <p>Importe de ventas registradas · últimos 7 días</p>
-            </div>
-            <span className="period">Últimos 7 días</span>
-          </div>
-          <div className="chart-legend">
-            <span>
-              <i /> Ventas
+      <section className="panel attention" aria-labelledby="attention-title">
+        <div className="section-heading">
+          <h2 id="attention-title">Necesita tu atención</h2>
+          {attention.length > 0 && <span className="count">{attention.length}</span>}
+        </div>
+        {attention.map(({ title, sub, link, target, Icon, tone }) => (
+          <button key={target} data-tone={tone} onClick={() => go(target)}>
+            <span className="alert-icon">
+              <Icon size={18} aria-hidden="true" />
             </span>
-            <strong>{cash(summary.weekly)}</strong>
-          </div>
-          {/* The grouped bars are a composite chart, not a raster image. */}
-          {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
-          <div role="img"
-            className="bar-chart"
-            aria-label="Ventas registradas en los últimos siete días."
-          >
-            <div className="axis">
-              <span>Máx.</span>
-              <span />
-              <span />
-              <span>0</span>
-            </div>
-            <div className="bars">
-              {summary.days.map(({ total: n, label, date }, i) => (
-                <div
-                  className="bar-column"
-                  key={date}
-                  title={date + ': ' + cash(n)}
-                >
-                  <div
-                    className={'bar ' + (i === 6 ? 'today' : '')}
-                    style={{
-                      height:
-                        Math.min(100, (n / summary.maximum) * 100) +
-                        '%',
-                    }}
-                  />
-                  <span>{label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-        <section className="panel attention">
-          <div className="section-heading">
-            <h2>Necesita tu atención</h2>
-            {attention.length > 0 && <span className="count">{attention.length}</span>}
-          </div>
-          {attention.map(({ title, sub, link, target, Icon, tone }) => (
-            <button key={target} data-tone={tone} onClick={() => go(target)}>
-              <span className="alert-icon">
-                <Icon size={19} />
-              </span>
-              <div>
-                <strong>{title}</strong>
-                <p>{sub}</p>
-                <small>
-                  {link} <ArrowUpRight size={13} />
-                </small>
-              </div>
-            </button>
-          ))}
-          {!attention.length && (
-            <div className="attention-clear">
-              <span className="alert-icon"><CheckCircle2 size={19} /></span>
-              <div><strong>Todo en orden</strong><p>No hay stock bajo, devoluciones vencidas, inspecciones ni cobros pendientes.</p></div>
-            </div>
-          )}
-        </section>
-      </div>
-      <div className="dashboard-grid lower">
-        <section className="panel">
-          <div className="section-heading">
             <div>
-              <h2>Estado de las botellas</h2>
-              <p>Ubicación y disponibilidad actual</p>
+              <strong>{title}</strong>
+              {sub && <p>{sub}</p>}
             </div>
-            <button
-              className="text-button"
-              onClick={() => go('Botellas')}
-            >
-              Ver botellas <ArrowUpRight size={15} />
-            </button>
+            <small>
+              {link} <ArrowUpRight size={14} aria-hidden="true" />
+            </small>
+          </button>
+        ))}
+        {!attention.length && (
+          <div className="attention-clear">
+            <span className="stamp green">Al día</span>
+            <p>No hay stock bajo, devoluciones vencidas, inspecciones, cobros ni comprobantes pendientes.</p>
           </div>
-          <Data
-            heads={['Botella', 'Gas / ubicación', 'Estado']}
-            rows={bottles.slice(0, 4).map((b) => [
-              <button
-                key="cell-27540"
-                className="code-link"
-                onClick={() => D(b)}
-              >
-                {b.id}
-              </button>,
-              <div key="cell-27678">
-                <strong>{b.gas}</strong>
-                <small>{b.location}</small>
-              </div>,
-              <Badge key="cell-27837" s={b.state} />,
-            ])}
-          />
-        </section>
-        <section className="panel gas-panel">
-          <div className="section-heading">
-            <h2>Stock de gases</h2>
-            <button
-              className="text-button"
-              aria-label="Ver inventario"
-              onClick={() => go('Inventario')}
-            >
-              <ArrowUpRight size={17} />
-            </button>
+        )}
+      </section>
+      <section className="panel week" aria-labelledby="week-title">
+        <div className="section-heading">
+          <div>
+            <h2 id="week-title">Ventas de la semana</h2>
+            <p>Importe registrado en los últimos 7 días</p>
           </div>
-          {ops.products
-            .filter((p) => p.kind === 'Gas')
-            .slice(0, 4)
-            .map((p) => [
-              p.name.slice(0, 2),
-              p.name,
-              `${p.stock} ${p.unit}`,
-              Math.min(
-                100,
-                (p.stock / Math.max(1, p.minimum * 3)) * 100,
-              ),
-            ])
-            .map(([f, g, q, n]) => (
-              <div className="gas-row" key={g}>
-                <span className="gas-symbol">{f}</span>
-                <div>
-                  <div>
-                    <strong>{g}</strong>
-                    <span>{q}</span>
-                  </div>
-                  <div className="stock-track">
-                    <i style={{ width: n + '%' }} />
-                  </div>
-                </div>
-              </div>
+          <strong className="week__total">{cash(summary.weekly)}</strong>
+        </div>
+        {/* The bars are one composite chart, read as a whole. */}
+        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+        <div role="img" className="bar-chart" aria-label={'Ventas de los últimos siete días: ' + summary.days.map((d) => `${d.label} ${cash(d.total)}`).join(', ')}>
+          {summary.days.map(({ total: n, label, date }, i) => (
+            <div className="bar-column" key={date} title={date + ': ' + cash(n)}>
+              <div className={'bar' + (i === 6 ? ' today' : '')} style={{ height: Math.max(n ? 2 : 0, Math.min(100, (n / summary.maximum) * 100)) + '%' }} />
+              <span>{label}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="panel tray-count" aria-labelledby="tray-title">
+        <div className="section-heading">
+          <h2 id="tray-title">Botellas por estado</h2>
+          <button className="text-button" onClick={() => go('Botellas')}>
+            Ver botellas <ArrowUpRight size={14} aria-hidden="true" />
+          </button>
+        </div>
+        {byState.length ? (
+          <dl className="ledger-lines">
+            {byState.map(([st, n]) => (
+              <div key={st}><dt><Badge s={st} /></dt><dd>{n}</dd></div>
             ))}
-          <p className="stock-note">
-            Gas disponible · Inventario registrado
-          </p>
-        </section>
-      </div>
-    </>
+          </dl>
+        ) : <p className="info-note">Aún no hay botellas registradas. Regístralas desde Botellas para ver aquí dónde está cada una.</p>}
+        {bottles.length > 0 && (
+          <div className="recent-cards">
+            <h3>Últimas fichas</h3>
+            <Data
+              heads={['Botella', 'Gas / ubicación', 'Estado']}
+              rows={bottles.slice(0, 4).map((b) => [
+                <button key="id" className="code-link" onClick={() => D(b)}>{b.id}</button>,
+                <div key="gas" className="gas-cell"><GasRider symbol={b.symbol} gas={b.gas} /><div>{b.gas}<small>{b.location}</small></div></div>,
+                <Badge key="state" s={b.state} />,
+              ])}
+            />
+          </div>
+        )}
+      </section>
+      <section className="panel gas-panel" aria-labelledby="gas-title">
+        <div className="section-heading">
+          <h2 id="gas-title">Stock de gases</h2>
+          <button className="text-button" onClick={() => go('Inventario')}>
+            Ver inventario <ArrowUpRight size={14} aria-hidden="true" />
+          </button>
+        </div>
+        {gases.length ? gases.slice(0, 6).map((p) => (
+          <div className="gas-row" key={p.id ?? p.name} data-low={p.stock < p.minimum || undefined}>
+            <GasRider symbol={gasSymbol(p.name)} gas={p.name} />
+            <div>
+              <div>
+                <strong>{p.name}</strong>
+                <span>{p.stock} {p.unit}</span>
+              </div>
+              <div className="stock-track" data-gas={gasKey(p.name)}>
+                <i style={{ width: Math.min(100, (p.stock / Math.max(1, p.minimum * 3)) * 100) + '%' }} />
+                <b style={{ left: Math.min(100, 100 / 3) + '%' }} title={`Mínimo: ${p.minimum} ${p.unit}`} />
+              </div>
+            </div>
+          </div>
+        )) : <p className="info-note">No hay productos de tipo gas en el inventario.</p>}
+        {gases.length > 0 && <p className="stock-note">La marca vertical es el stock mínimo de cada gas.</p>}
+      </section>
+    </div>
   );
 }

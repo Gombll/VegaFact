@@ -4,13 +4,32 @@ import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
+/** Copies each column heading onto its cells so a phone can stack a row as a labelled card. */
+function labelCells(table: HTMLTableElement | null) {
+  if (!table) return;
+  const heads = [...table.querySelectorAll(':scope > thead > tr:last-child > th')].map((th) => th.textContent?.trim() ?? '');
+  if (!heads.length) return;
+  for (const row of table.querySelectorAll(':scope > tbody > tr')) {
+    let col = 0;
+    for (const cell of row.children) {
+      const label = heads[col];
+      if (label && !cell.hasAttribute('data-label')) cell.setAttribute('data-label', label);
+      col += Number(cell.getAttribute('colspan') ?? 1);
+    }
+  }
+}
+
 function Table({ className, ...props }: React.ComponentProps<'table'>) {
+  const ref = React.useRef<HTMLTableElement>(null);
+  // Runs after every render: rows come and go with filters and polling.
+  React.useEffect(() => labelCells(ref.current));
   return (
     <div
       data-slot="table-container"
       className="relative w-full overflow-x-auto"
     >
       <table
+        ref={ref}
         data-slot="table"
         className={cn('w-full caption-bottom text-sm', className)}
         {...props}

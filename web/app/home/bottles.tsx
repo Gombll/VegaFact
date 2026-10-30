@@ -3,7 +3,7 @@ import { ChevronRight, QrCode } from 'lucide-react';
 import { technicalRoles } from '@/lib/maintenance';
 import { labelsUrl } from '@/lib/qr';
 import { Button } from '@/components/ui/button';
-import { Badge, Data } from './shared';
+import { Badge, Data, GasRider } from './shared';
 import type { HomeContext } from './use-home-context';
 
 export function BottlesView(ctx: HomeContext) {
@@ -42,7 +42,7 @@ export function BottlesView(ctx: HomeContext) {
               {b.id}
             </button>,
             <div key="cell-32040" className="gas-cell">
-              <span className="gas-symbol">{b.symbol}</span>
+              <GasRider symbol={b.symbol} gas={b.gas} />
               <div>
                 {b.gas}
                 <small>{b.capacity}</small>

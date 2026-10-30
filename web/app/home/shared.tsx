@@ -45,24 +45,30 @@ export const cash = (n: number) =>
   new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(
     n,
   );
+/** Status as a rubber stamp; its ink follows what the state means, not where it appears. */
+export const stampTone = (s: string) =>
+  /Dañada|Retirada|Rechazado|Perdida|Anulad|Vencid/.test(s) ? 'red'
+    : /Pendiente|mantenimiento|Por vencer|Parcial/.test(s) ? 'amber'
+      : /Disponible|Pagado|Devuelto|Aceptad|Completad|Entregad/.test(s) ? 'green'
+        : 'blue';
 export function Badge({ s }: { s: string }) {
-  return (
-    <span
-      className={
-        'status ' +
-        (/Dañada|Retirada|Rechazado|Perdida/.test(s)
-          ? 'red'
-          : /Vencido|Pendiente|mantenimiento/.test(s)
-          ? 'amber'
-          : /Disponible|Pagado|Devuelto/.test(s)
-            ? 'green'
-            : 'blue')
-      }
-    >
-      <i />
-      {s}
-    </span>
-  );
+  return <span className={'status ' + stampTone(s)}>{s}</span>;
+}
+/** Each gas keeps one ink everywhere it is named: rider, stock line and filter. */
+const gasKeys: [RegExp, string][] = [
+  [/^O|Ox[ií]geno/i, 'o2'], [/^N|Nitr[oó]geno/i, 'n2'], [/^CO|Di[oó]xido/i, 'co2'], [/^Ar|Arg[oó]n/i, 'ar'],
+  [/^C₂H₂|^C2H2|Acetileno/i, 'c2h2'], [/GLP|Propano|Butano/i, 'glp'], [/^He|Helio/i, 'he'], [/Mezcla|Mix/i, 'mix'],
+];
+export const gasKey = (...names: (string | undefined)[]) => {
+  // The full gas name is checked first: a symbol alone like "C₂H₂" would also match carbon dioxide's "C".
+  for (const n of [...names].reverse()) for (const [re, key] of gasKeys) if (n && re.test(n)) return key;
+  return 'other';
+};
+/** Chemical symbol for a gas named only by its product name. */
+const gasSymbols: Record<string, string> = { o2: 'O₂', n2: 'N₂', co2: 'CO₂', ar: 'Ar', c2h2: 'C₂H₂', glp: 'GLP', he: 'He', mix: 'Mez' };
+export const gasSymbol = (name: string) => gasSymbols[gasKey(name)] ?? name.slice(0, 2);
+export function GasRider({ symbol, gas, large }: { symbol: string; gas?: string; large?: boolean }) {
+  return <span className={'gas-symbol' + (large ? ' gas-symbol--large' : '')} data-gas={gasKey(symbol, gas)} title={gas}>{symbol}</span>;
 }
 export function Data({ heads, rows }: { heads: string[]; rows: React.ReactNode[][] }) {
   return (
@@ -79,15 +85,15 @@ export function Data({ heads, rows }: { heads: string[]; rows: React.ReactNode[]
           rows.map((r, i) => (
             <TableRow key={i}>
               {r.map((c, j) => (
-                <TableCell key={j}>{c}</TableCell>
+                <TableCell key={j} data-label={heads[j] || undefined}>{c}</TableCell>
               ))}
             </TableRow>
           ))
         ) : (
-          <TableRow>
+          <TableRow data-empty="">
             <TableCell colSpan={heads.length}>
               <div className="empty">
-                No hay resultados. Prueba otra búsqueda.
+                No hay tarjetas con esa búsqueda. Prueba con otro código, nombre o estado.
               </div>
             </TableCell>
           </TableRow>

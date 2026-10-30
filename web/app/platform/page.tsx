@@ -6,7 +6,6 @@ import { ArrowLeft, Building2, Check, CircleAlert, Copy, Plus, Search, ShieldChe
 import { VegaBrand } from '../vega-brand';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ThemeControl } from '../theme-control';
 
 type Company = {
   id: string; name: string; ruc: string; active: boolean; plan: string;
@@ -93,7 +92,7 @@ export default function PlatformPage() {
     finally { setBusy(false); }
   }
   return <main className="platform-page">
-    <header className="platform-header"><div><VegaBrand /><span>Plataforma</span></div><div className="platform-header__actions"><ThemeControl /><Link href="/"><ArrowLeft size={16} /> Volver a VegaFact</Link></div></header>
+    <header className="platform-header"><div><VegaBrand /><span>Plataforma</span></div><div className="platform-header__actions"><Link href="/"><ArrowLeft size={16} /> Volver a VegaFact</Link></div></header>
     <div className="platform-wrap">
       <div className="platform-heading"><div><h1>Empresas</h1><p>Da de alta a cada cliente con su propio RUC, administrador y espacio de trabajo.</p></div>{!denied && <Button onClick={() => { setCreating(true); setCreated(null); setError(''); }}><Plus size={16} /> Nueva empresa</Button>}</div>
       {denied ? <section className="platform-access"><ShieldCheck size={28} /><h2>Acceso reservado</h2><p>Inicia sesión con la cuenta propietaria de VegaFact para gestionar empresas.</p><Link href="/">Ir al acceso</Link></section> : <>

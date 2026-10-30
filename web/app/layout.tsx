@@ -1,15 +1,6 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
-import './glass.css';
-
-const themeBootstrap = `try {
-  const saved = localStorage.getItem('vegafact-theme');
-  const theme = saved === 'light' || saved === 'dark' ? saved : 'system';
-  const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = theme;
-  document.documentElement.classList.toggle('dark', dark);
-} catch {}
-`;
+import './kardex.css';
 
 export const metadata: Metadata = {
   title: 'VegaFact · Gestión de gases',
@@ -17,17 +8,20 @@ export const metadata: Metadata = {
     'Gestión de ventas, alquileres y trazabilidad individual de cilindros.',
 };
 
+export const viewport: Viewport = { themeColor: '#e7ebe4' };
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" suppressHydrationWarning>
+    <html lang="es">
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
+        <link rel="preload" href="/fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossOrigin="" />
+        <link rel="preload" href="/fonts/plex-sans-600.woff2" as="font" type="font/woff2" crossOrigin="" />
       </head>
-      <body className="antialiased">{children}</body>
+      <body>{children}</body>
     </html>
   );
 }
