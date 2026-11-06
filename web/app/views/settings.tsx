@@ -7,7 +7,7 @@ import { BrandSettings } from './brand-settings';
 import type { ViewContext } from './shared';
 
 export function SettingsView(ctx: ViewContext) {
-  const { ops, saving, can, open, run, fiscal, apiFactReady, reload, notice } = ctx;
+  const { ops, saving, can, open, run, fiscal, apiFactReady, mailReady, reload, notice } = ctx;
   return (
     <Tabs defaultValue="empresa">
       <TabsList>
@@ -90,7 +90,7 @@ export function SettingsView(ctx: ViewContext) {
             heads={['Integración', 'Estado']}
             rows={[
               ['Inicio de sesión', process.env.NEXT_PUBLIC_VEGA_LOCAL === '1' ? (process.env.NEXT_PUBLIC_VEGA_CLOUD === '1' ? 'Correo y contraseña · servidor en la nube' : 'Correo y contraseña · sesión local') : 'ChatGPT · identidad verificada'],
-              ['Envío de correo', 'Servicio por configurar'],
+              ['Envío de correo', mailReady ? 'Configurado · los documentos se envían con el PDF adjunto' : 'Sin configurar en el servidor (SMTP_URL y MAIL_FROM)'],
               [
                 'Documentos PDF',
                 'Generación, almacenamiento y descarga disponibles',

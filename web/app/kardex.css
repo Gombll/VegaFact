@@ -713,3 +713,49 @@ option { color: var(--k-ink); background: #fff; }
 @media (max-width: 899px) {
   .toolbar .search { flex: 1 1 220px; width: auto; }
 }
+
+/* ── Document dialog: the receipt right after a sale, ready to download, print or send ── */
+.document-actions button { display: inline-flex; gap: 5px; align-items: center; padding: 0; background: none; color: var(--k-rule-blue-ink); font-size: 0.8125rem; font-weight: 500; }
+.document-actions button:hover, .document-actions a:hover { text-decoration: underline; }
+.document-dialog { max-height: calc(100dvh - 2rem); overflow-y: auto; gap: 14px; padding: 20px; }
+.document-dialog__status { display: flex; align-items: center; gap: 10px; padding: 14px; border: 1px dashed var(--k-edge-strong); border-radius: var(--k-radius); color: var(--k-ink-2); }
+.document-dialog__spinner { width: 16px; height: 16px; border: 2px solid var(--k-edge-strong); border-top-color: var(--k-rule-blue); border-radius: 50%; animation: document-spin 0.8s linear infinite; }
+@keyframes document-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .document-dialog__spinner { animation-duration: 2.4s; } }
+.document-dialog__note { padding: 10px 14px; border: 1px solid var(--k-signal); border-radius: var(--k-radius); background: var(--k-signal-wash); color: var(--k-signal-ink); font-size: 0.8125rem; line-height: 1.5; }
+.document-dialog__due { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--k-edge); border-radius: var(--k-radius); background: var(--k-card); }
+.document-dialog__due p { margin: 0; color: var(--k-ink-2); font-size: 0.875rem; }
+.document-dialog__due label { display: grid; gap: 6px; max-width: 220px; font-size: 0.8125rem; font-weight: 500; }
+.document-dialog__retry { display: flex; justify-content: flex-end; margin-top: -6px; }
+.document-dialog__body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+.document-dialog__preview { display: grid; gap: 6px; }
+.document-dialog__preview iframe { width: 100%; height: min(70dvh, 780px); border: 1px solid var(--k-edge-strong); border-radius: var(--k-radius); background: var(--k-tray); }
+.document-dialog__open { display: none; align-items: center; gap: 6px; justify-self: start; color: var(--k-rule-blue-ink); font-size: 0.875rem; font-weight: 500; }
+.document-dialog__side { display: grid; gap: 16px; }
+.document-dialog__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.document-send { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--k-edge); border-radius: var(--k-radius-card); background: var(--k-card); }
+.document-send h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--k-ink); }
+.document-send label { display: grid; gap: 6px; font-size: 0.8125rem; font-weight: 500; color: var(--k-ink); }
+.document-send textarea { width: 100%; resize: vertical; min-height: 64px; padding: 8px 10px; border: 1px solid var(--k-edge-strong); border-radius: var(--k-radius); background: var(--k-stock); font: inherit; font-size: 0.875rem; }
+.document-send textarea:disabled { opacity: 0.55; }
+.document-send__optional { color: var(--k-ink-3); font-weight: 400; }
+.document-send__channels { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border: 1px solid var(--k-edge); border-radius: var(--k-radius); background: var(--k-tray); }
+.document-send__channel { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; border-radius: calc(var(--k-radius) - 2px); background: none; color: var(--k-ink-2); font-size: 0.8125rem; font-weight: 500; transition: background-color var(--k-pull), color var(--k-pull); }
+.document-send__channels { margin: 0; min-width: 0; }
+.document-send label.document-send__channel { display: inline-flex; gap: 7px; cursor: pointer; font-weight: 500; color: var(--k-ink-2); }
+.document-send__channel input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.document-send label.document-send__channel:has(input:checked) { background: var(--k-stock); color: var(--k-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--k-edge-strong); }
+.document-send__channel:has(input:focus-visible) { outline: 2px solid var(--k-rule-blue); outline-offset: 1px; }
+.document-send__hint { margin: 0; color: var(--k-ink-3); font-size: 0.75rem; line-height: 1.5; }
+.document-send__ok { margin: 0; padding: 8px 12px; border: 1px solid var(--k-settled); border-radius: var(--k-radius); background: var(--k-settled-wash); color: #1f5434; font-size: 0.8125rem; }
+/* Phones rarely render a PDF inside a frame: show the link to open it instead. */
+@media (max-width: 759px) {
+  .document-dialog { padding: 16px; }
+  .document-dialog__body { grid-template-columns: 1fr; }
+  .document-dialog__preview iframe { display: none; }
+  .document-dialog__open { display: inline-flex; min-height: 40px; }
+}
+.messaging-settings { margin-top: 16px; }
+.messaging-settings h2 { display: flex; align-items: center; gap: 8px; }
+.messaging-settings > .info-note { padding: 0 0 12px; }
+.record-form .form-wide { grid-column: 1 / -1; padding: 0; }

@@ -47,6 +47,8 @@ export type Props = {
   /** Proof of delivery (receiver, photo, signature), shown in Entregas → Constancias. */
   evidence?: ReactNode;
   apiFactReady?: boolean;
+  /** Outgoing e-mail configured on the server (SMTP_URL and MAIL_FROM). */
+  mailReady?: boolean;
 };
 /** Page state and actions owned by ExtendedViews and shared by every view. */
 export type ViewContext = Props & {

@@ -6,6 +6,7 @@ import { balance, safeCsv } from '@/lib/operations';
 import type { Bottle } from '@/lib/operations';
 import { validRuc } from '@/lib/company';
 import { useInventoryTool } from '../model-tools';
+import type { DocumentRequest } from '../document-dialog';
 import { Input } from '@/components/ui/input';
 
 /** State and handlers of the main workspace, shared by its page views. */
@@ -20,7 +21,9 @@ export function useHomeContext() {
     [form, Form] = useState(''),
     [notice, N] = useState(''),
     [detail, D] = useState<Bottle | null>(null),
-    [target, setTarget] = useState('');
+    [target, setTarget] = useState(''),
+    // The document shown right after a sale or quote, or opened to send from a list.
+    [documentRequest, openDocument] = useState<DocumentRequest | null>(null);
   const [clientRuc, setClientRuc] = useState(''),
     [rucLookup, setRucLookup] = useState(''),
     [rucBusy, setRucBusy] = useState(false);
@@ -78,9 +81,10 @@ export function useHomeContext() {
     if (typeof payload.items === 'string')
       payload.items = JSON.parse(payload.items);
     try {
-      await command(form, payload);
+      const created = await command(form, payload);
       Form('');
-      N('Registro guardado en la base de datos.');
+      if (created) { N(''); openDocument({ created }); }
+      else N('Registro guardado en la base de datos.');
     } catch (e) {
       N(e instanceof Error ? e.message : 'No se pudo guardar.');
     }
@@ -126,7 +130,7 @@ export function useHomeContext() {
       setRucBusy(false);
     }
   };
-  return { localMode, state, loading, saving, error, status, reload, command, ops, bottles, clients, rentals, sales, quotes, page, P, query, Q, filter, F, form, Form, notice, N, detail, D, target, setTarget, clientRuc, setClientRuc, rucLookup, setRucLookup, rucBusy, setRucBusy, summary, can, logout, editingClient, renewing, go, find, available, pending, exportCSV, save, action, field, lookupClientRuc };
+  return { localMode, state, loading, saving, error, status, reload, command, ops, bottles, clients, rentals, sales, quotes, page, P, query, Q, filter, F, form, Form, notice, N, detail, D, target, setTarget, clientRuc, setClientRuc, rucLookup, setRucLookup, rucBusy, setRucBusy, summary, can, logout, documentRequest, openDocument, editingClient, renewing, go, find, available, pending, exportCSV, save, action, field, lookupClientRuc };
 }
 
 export type HomeContext = ReturnType<typeof useHomeContext>;

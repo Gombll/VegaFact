@@ -5,7 +5,7 @@ import { chosenWarehouse, TRANSFER_SQL } from './warehouses.ts';
 export const salesActions: readonly string[] = ['Venta', 'Cotización', 'Convertir cotización', 'Anular venta', 'Reembolso', 'Pago'];
 
 export async function salesCommand(ctx: CommandContext) {
-  const { action, add, p, db, actor, company, s, m, dt, one, client, movement, nextSaleId } = ctx;
+  const { action, add, p, db, actor, company, s, m, dt, one, client, movement, nextSaleId, result } = ctx;
   // Goods sold from another warehouse move to the main one first, in the same transaction.
   const source = ['Venta', 'Convertir cotización'].includes(action) ? await chosenWarehouse(db, p.warehouse) : 'main';
   if (
@@ -104,6 +104,7 @@ export async function salesCommand(ctx: CommandContext) {
       .slice(0, 1000);
     if (action === 'Cotización') {
       const quoteId = newId('COT');
+      result.created = 'quote:' + quoteId;
       add(
         'INSERT INTO quote (id,client_id,concept,total_cents,state,date) VALUES (?,?,?,?,?,?)',
         quoteId,

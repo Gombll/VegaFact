@@ -23,6 +23,8 @@ export type Client = {
   debt: number;
   address?: string;
   email?: string;
+  /** Mobile in international digits (51987654321), for WhatsApp. */
+  phone?: string;
   credit?: number;
   ubigeo?: string;
 };

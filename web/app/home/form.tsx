@@ -107,6 +107,14 @@ export function HomeForm(ctx: HomeContext) {
               defaultValue: editingClient?.contact,
               required: false,
             })}
+            {field('phone', 'Celular / WhatsApp', 'tel', {
+              defaultValue: editingClient?.phone,
+              required: false,
+              inputMode: 'tel',
+              autoComplete: 'tel',
+              maxLength: 30,
+              placeholder: '987 654 321',
+            })}
             {field('address', 'Dirección fiscal / entrega', 'text', {
               defaultValue: editingClient?.address,
               required: false,

@@ -6,7 +6,7 @@ import { cash, Badge, Data } from './shared';
 import type { HomeContext } from './use-home-context';
 
 export function SalesView(ctx: HomeContext) {
-  const { state, reload, sales, quotes, page, Q, Form, N, setTarget, can, go, find } = ctx;
+  const { state, reload, sales, quotes, page, Q, Form, N, setTarget, can, go, find, openDocument } = ctx;
   return (
     <>
       <section className="panel operation-panel operation-panel--records">
@@ -78,11 +78,12 @@ export function SalesView(ctx: HomeContext) {
                 documents={state.documents}
                 onSaved={reload}
                 onError={N}
+                onSend={(d) => openDocument({ ready: { kind: 'document', id: d.id, title: `${page === 'Cotizaciones' ? 'Cotización' : 'Comprobante interno'} ${s.id}`, clientId: s.clientId } })}
               />,
             ])}
         />
       </section>
-      {page === 'Ventas' && <p className="info-note">El PDF de esta lista es un documento interno. La factura o boleta electrónica se emite en la pestaña Comprobantes electrónicos.</p>}
+      {page === 'Ventas' && <p className="info-note">Al registrar una venta se abre su comprobante para descargarlo, imprimirlo o enviarlo; si la facturación electrónica está conectada y tu rol emite, sale ya como factura o boleta. El PDF de esta lista es el documento interno.</p>}
     </>
   );
 }

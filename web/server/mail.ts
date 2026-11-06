@@ -1,7 +1,8 @@
 import nodemailer from 'nodemailer';
 import { AppError } from './core.ts';
 
-export type MailMessage = { to: string; subject: string; text: string };
+export type MailAttachment = { filename: string; content: Uint8Array; contentType: string };
+export type MailMessage = { to: string; subject: string; text: string; replyTo?: string; fromName?: string; attachments?: MailAttachment[] };
 type Sender = (message: MailMessage) => Promise<void>;
 
 let override: Sender | null = null;
@@ -29,5 +30,11 @@ export async function sendMail(message: MailMessage) {
   const { protocol, hostname } = new URL(url);
   const loopback = ['127.0.0.1', '[::1]', 'localhost'].includes(hostname);
   const transport = nodemailer.createTransport(protocol === 'smtp:' && !loopback ? { url, requireTLS: true } : url);
-  await transport.sendMail({ from: process.env.MAIL_FROM, to: message.to, subject: message.subject, text: message.text });
+  // The sender stays the server's address (SPF/DKIM); a company name and reply address personalise it.
+  const from = message.fromName ? { name: message.fromName.replace(/[\r\n"<>]/g, ' ').slice(0, 80), address: String(process.env.MAIL_FROM).replace(/^.*<([^>]+)>.*$/, '$1') } : process.env.MAIL_FROM;
+  await transport.sendMail({
+    from, to: message.to, subject: message.subject, text: message.text,
+    ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+    ...(message.attachments?.length ? { attachments: message.attachments.map((a) => ({ filename: a.filename, content: Buffer.from(a.content), contentType: a.contentType })) } : {}),
+  });
 }

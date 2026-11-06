@@ -77,7 +77,9 @@ export function QuickClient({ command, saving, onCreated, clients }: { command: 
             )}
             <label htmlFor={id + '-name'}>Razón social o nombre<Input id={id + '-name'} name="name" maxLength={200} required disabled={saving} /></label>
             <label htmlFor={id + '-address'}>Dirección<Input id={id + '-address'} name="address" maxLength={500} disabled={saving} /></label>
-            <label htmlFor={id + '-contact'}>Contacto o teléfono<Input id={id + '-contact'} name="contact" maxLength={200} disabled={saving} /></label>
+            <label htmlFor={id + '-contact'}>Contacto<Input id={id + '-contact'} name="contact" maxLength={200} disabled={saving} /></label>
+            <label htmlFor={id + '-phone'}>Celular / WhatsApp<Input id={id + '-phone'} name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={30} placeholder="987 654 321" disabled={saving} /></label>
+            <label htmlFor={id + '-email'}>Correo electrónico<Input id={id + '-email'} name="email" type="email" maxLength={254} disabled={saving} /></label>
             <div className="form-actions">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
               <Button type="submit" disabled={saving || !!existing}>{saving ? 'Guardando…' : 'Registrar y seleccionar'}</Button>

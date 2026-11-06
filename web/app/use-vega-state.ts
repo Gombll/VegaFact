@@ -36,6 +36,8 @@ export type Snapshot = {
   fiscalSummaries: { id: string; code: string; date: string; documents: number; annulments: string[]; annulReason: string | null; status: string; ticket: string | null; message: string | null }[];
   fiscalVoids: { id: string; document: string; code: string; date: string; reason: string; status: string; ticket: string | null; message: string | null }[];
   apiFactReady: boolean;
+  /** Channels that can send documents: e-mail (server SMTP) and the company's WhatsApp Business number. */
+  delivery: { email: boolean; whatsapp: boolean };
   purchasePayments: { id: string; purchase: string; amount: number; date: string; method: string; reference: string }[];
   guaranteeTransactions: {
     id: string;
@@ -124,15 +126,17 @@ export type Snapshot = {
   ops: Operations;
   audit: { id: string; actor: string; action: string; date: string }[];
 };
+/** The record a command created, so the screen can open its document right away. */
+export type Created = { kind: 'sale' | 'quote'; id: string };
 export type Command = (
   action: string,
   data: Record<string, unknown>,
-) => Promise<void>;
+) => Promise<Created | null>;
 const empty: Snapshot = {
   evidence: [],
   drivers: [], routes: [], routeStops: [], vehicles: [], incidents: [],
   warehouses: [], warehouseStock: [], transfers: [],
-  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [], purchaseOrders: [], purchaseOrderLines: [], purchaseReturns: [], supplierRefunds: [], inventoryCounts: [], inventoryCountLines: [], clientAddresses: [], fiscalSeries: [], fiscalDocuments: [], fiscalSummaries: [], fiscalVoids: [], carriers: [], transportGuides: [], apiFactReady: false,
+  suppliers: [], purchases: [], purchaseLines: [], purchasePayments: [], purchaseOrders: [], purchaseOrderLines: [], purchaseReturns: [], supplierRefunds: [], inventoryCounts: [], inventoryCountLines: [], clientAddresses: [], fiscalSeries: [], fiscalDocuments: [], fiscalSummaries: [], fiscalVoids: [], carriers: [], transportGuides: [], apiFactReady: false, delivery: { email: false, whatsapp: false },
   guaranteeTransactions: [],
   penaltyCharges: [],
   cashSessions: [],
@@ -250,15 +254,17 @@ export function useVegaState() {
           body: JSON.stringify(request),
         });
       }
-      const body = (await response.json()) as Snapshot & { error?: string };
+      const body = (await response.json()) as Snapshot & { error?: string; created?: Created | null };
       if (!response.ok) {
         if (response.status < 500) uncertain.current = null;
         if (response.status === 409) await reload();
         throw new Error(body.error || 'No se pudo guardar.');
       }
       uncertain.current = null;
-      setState(body);
+      const { created = null, ...snapshot } = body;
+      setState(snapshot as Snapshot);
       setError('');
+      return created;
     } finally {
       inFlight.current = false;
       setSaving(false);

@@ -30,6 +30,8 @@ import { BottlesView } from './home/bottles';
 import { ClientsView } from './home/clients';
 import { RentalsView } from './home/rentals';
 import { SalesView } from './home/sales';
+import { DocumentDialog } from './document-dialog';
+import { MessagingSettings } from './views/messaging-settings';
 
 /** Built for the cloud: same sign-in, different wording. */
 const cloud = process.env.NEXT_PUBLIC_VEGA_CLOUD === '1';
@@ -223,6 +225,7 @@ export default function Home() {
           </nav>
         )}
         <div className="k-tray__body">
+          <DocumentDialog request={ctx.documentRequest} state={ctx.state} reload={ctx.reload} close={() => ctx.openDocument(null)} />
           {notice && (
             <output className="notice">
               <span>{notice}</span>
@@ -290,7 +293,7 @@ export default function Home() {
               {page === 'Almacenes' && <Warehouses state={state} command={command} saving={saving} notice={N} />}
               {page === 'Reparto' && <Dispatch state={state} command={command} saving={saving} notice={N} openDeliveries={() => go('Entregas')} />}
               {page === 'Caja' && <CashRegister state={state} command={command} saving={saving} reload={reload} notice={N} />}
-              {page === 'Comprobantes' && <FiscalPanel state={state} reload={reload} notice={N} command={command} />}
+              {page === 'Comprobantes' && <FiscalPanel state={state} reload={reload} notice={N} command={command} openDocument={ctx.openDocument} />}
               {page === 'Anulaciones' && <Cancellations state={state} command={command} saving={saving} reload={reload} notice={N} />}
               {page === 'Guias' && <TransportGuides state={state} command={command} saving={saving} reload={reload} notice={N} deliveries={ops.deliveries} sales={sales} />}
               {page === 'Cargos' && <RentalCharges state={state} command={command} saving={saving} reload={reload} notice={N} collect={() => go('Cobros')} />}
@@ -320,11 +323,13 @@ export default function Home() {
                   actions={state.actions}
                   clientAddresses={state.clientAddresses}
                   apiFactReady={state.apiFactReady}
+                  mailReady={state.delivery.email}
                   evidence={<DeliveryEvidence state={state} reload={reload} notice={N} />}
                   guarantees={<GuaranteeSettlement state={state} command={command} saving={saving} reload={reload} notice={N} />}
                   fiscal={<>
                     {can('Serie fiscal') && <FiscalSeries state={state} command={command} saving={saving} notice={N} />}
                     {state.user.role === 'Administrador' && state.apiFactReady && <FiscalCredentials notice={N} />}
+                    {state.user.role === 'Administrador' && <MessagingSettings reload={reload} notice={N} />}
                   </>}
                 />
               )}

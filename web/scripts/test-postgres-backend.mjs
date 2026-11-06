@@ -530,6 +530,15 @@ try {
     const printed=await context('backend-a',(db,actor)=>fiscalFile(db,actor,issued.id,'pdf',storage));
     assert.ok(hasImage(printed.bytes),'logo on the invoice'); dump('factura.pdf',printed.bytes);
     assert.deepEqual([printed.type,printed.filename],['application/pdf','F001-00000100.pdf']);
+    {
+      // The invoice itself can be sent to the customer by e-mail, with its PDF attached.
+      const { sendDocument } = await import('../server/delivery.ts'), { setMailSender } = await import('../server/mail.ts'), got=[];
+      setMailSender(async(m)=>{ got.push(m); });
+      try { await context('backend-a',(db,actor)=>sendDocument(db,storage,actor,{channel:'email',to:'contabilidad@cliente.invalid',target:{kind:'fiscal',id:issued.id}})); }
+      finally { setMailSender(null); }
+      assert.equal(got[0].attachments[0].filename,'F001-00000100.pdf');
+      assert.ok(got[0].subject.startsWith('Factura electrónica F001-00000100'));
+    }
     const printedPdf=await PDFDocument.load(printed.bytes);
     assert.equal(printedPdf.getTitle(),'FACTURA ELECTRÓNICA F001-00000100');
     assert.equal(printedPdf.getPageCount(),1);
@@ -876,6 +885,81 @@ try {
       assert.equal((await snapshot('backend-b')).transportGuides.length,0);
       await assert.rejects(context('backend-b',(db,actor)=>guideFile(db,actor,publicGuide.id,'xml')),/emitida|inexistente/);
     } finally { await new Promise(r=>greMock.close(r)); }
+  }
+
+  // Sending documents: a sale returns its own id, customers keep a mobile for WhatsApp, and a PDF
+  // goes out by e-mail (attached) or WhatsApp (uploaded to Meta), logged and limited per hour.
+  {
+    const { createDocument } = await import('../server/documents.ts');
+    const { sendDocument, setWhatsApp, messagingStatus, setWhatsAppTransport } = await import('../server/delivery.ts');
+    const { setMailSender } = await import('../server/mail.ts');
+    await run('backend-a','Cliente',{doc:'20601234561',name:'Ferretería Norte',contact:'Ana',email:'compras@cliente.invalid',phone:'987 654 321',credit:10000});
+    const buyer=(await snapshot('backend-a')).clients.find(c=>c.doc==='20601234561');
+    assert.equal(buyer.phone,'51987654321','a Peruvian mobile gets the country code');
+    await assert.rejects(run('backend-a','Cliente',{target:buyer.id,doc:'20601234561',name:'Ferretería Norte',phone:'12ab',credit:10000}),/Celular inválido/);
+    await run('backend-a','Cliente',{target:buyer.id,doc:'20601234561',name:'Ferretería Norte',email:'compras@cliente.invalid',credit:10000});
+    assert.equal((await snapshot('backend-a')).clients.find(c=>c.doc==='20601234561').phone,'51987654321','an older form keeps the stored mobile');
+
+    const request=randomUUID(), order={...saleInput,client:'20601234561'};
+    const made=await run('backend-a','Venta',order,request);
+    assert.equal(made.created.kind,'sale'); assert.ok(made.sales.some(s=>s.id===made.created.id),'the created sale is in the new state');
+    assert.deepEqual((await run('backend-a','Venta',order,request)).created,made.created,'a retried request answers the same sale');
+    const proposal=await run('backend-a','Cotización',{...order,condition:undefined});
+    assert.equal(proposal.created.kind,'quote'); assert.ok(proposal.quotes.some(q=>q.id===proposal.created.id));
+    assert.equal((await run('backend-a','Producto',{code:'GAS2',name:'Argón',kind:'Gas',gas:'Argón',unit:'m³',price:12,minimum:0})).created,null,'other commands create nothing to show');
+
+    const saved=await context('backend-a',(db,actor)=>createDocument(db,storage,actor,{requestId:randomUUID(),kind:'sale',sourceId:made.created.id}));
+    const mails=[]; setMailSender(async(m)=>{ mails.push(m); });
+    try {
+      const send=(input,company='backend-a',role)=>context(company,(db,actor)=>sendDocument(db,storage,role?{...actor,role}:actor,{action:'send',target:{kind:'document',id:saved.id},...input}));
+      await assert.rejects(send({channel:'email',to:'no-es-correo'}),/Correo del destinatario/);
+      await assert.rejects(send({channel:'email',to:'a@b.pe'},'backend-a','Técnico'),/rol/);
+      await assert.rejects(send({channel:'email',to:'a@b.pe'},'backend-b'),/no encontrado/,'another company cannot send it');
+      assert.deepEqual(await send({channel:'email',to:'Compras@Cliente.invalid',message:'Gracias por su compra.'}),{sent:true,channel:'email',recipient:'compras@cliente.invalid'});
+      const mail=mails.at(-1);
+      assert.equal(mail.to,'compras@cliente.invalid'); assert.equal(mail.replyTo,'ventas@example.invalid'); assert.equal(mail.fromName,'Backend A');
+      assert.ok(mail.subject.includes(made.created.id)); assert.ok(mail.text.includes('Ferretería Norte') && mail.text.includes('Gracias por su compra.'));
+      assert.equal(mail.attachments[0].contentType,'application/pdf'); assert.equal(Buffer.from(mail.attachments[0].content).subarray(0,5).toString(),'%PDF-');
+      await assert.rejects(context('backend-a',(db)=>db.prepare('DELETE FROM document_delivery').run()),/delivery_history_immutable/);
+
+      // WhatsApp: each company connects its own number; the token is verified, sealed and never returned.
+      const previousKey=process.env.VEGA_SECRETS_KEY; process.env.VEGA_SECRETS_KEY=randomBytes(32).toString('hex');
+      const calls=[], token='EAAG'+'x'.repeat(60);
+      setWhatsAppTransport(async(path,init)=>{
+        calls.push({path,init});
+        if(init.token!==token) return {ok:false,status:401,body:{error:{message:'Invalid OAuth access token.'}}};
+        if(path.endsWith('/media')) return {ok:true,status:200,body:{id:'media-1'}};
+        if(path.endsWith('/messages')) return {ok:true,status:200,body:{messages:[{id:'wamid.1'}]}};
+        return {ok:true,status:200,body:{display_phone_number:'+51 1 555 0101',verified_name:'Backend A'}};
+      });
+      try {
+        await assert.rejects(send({channel:'whatsapp',to:'987654321'}),/Conecta el número/);
+        await assert.rejects(context('backend-a',(db,actor)=>setWhatsApp(db,{...actor,role:'Vendedor'},{phoneId:'1234567890',token})),/administrador/);
+        await assert.rejects(context('backend-a',(db,actor)=>setWhatsApp(db,actor,{phoneId:'1234567890',token:'EAAG'+'y'.repeat(60)})),/Invalid OAuth/);
+        assert.deepEqual(await context('backend-a',(db,actor)=>setWhatsApp(db,actor,{phoneId:'1234567890',token,template:'envio_comprobante',language:'es'})),{connected:true,number:'+51 1 555 0101',name:'Backend A'});
+        const stored=(await admin.query("SELECT whatsapp_token FROM vega.messaging_settings WHERE company_id='backend-a'")).rows[0].whatsapp_token;
+        assert.ok(stored.startsWith('v1:') && !stored.includes(token),'the token is stored encrypted');
+        const status=await context('backend-a',messagingStatus);
+        assert.equal(JSON.stringify(status).includes(token),false); assert.equal(status.whatsapp.template,'envio_comprobante');
+        assert.equal((await context('backend-a',(db,actor)=>messagingStatus(db,{...actor,role:'Vendedor'}))).whatsapp.phoneId,null);
+        assert.equal((await snapshot('backend-a')).delivery.whatsapp,true); assert.equal((await snapshot('backend-b')).delivery.whatsapp,false);
+        // Changing the template keeps the stored token.
+        await context('backend-a',(db,actor)=>setWhatsApp(db,actor,{phoneId:'1234567890',template:'envio_comprobante',language:'es_PE'}));
+        assert.deepEqual(await send({channel:'whatsapp',to:'987 654 321'}),{sent:true,channel:'whatsapp',recipient:'51987654321'});
+        const upload=calls.find(c=>c.path==='1234567890/media'), message=calls.at(-1).init.json;
+        assert.ok(upload.init.body instanceof FormData);
+        assert.equal(message.to,'51987654321'); assert.equal(message.type,'template'); assert.equal(message.template.language.code,'es_PE');
+        assert.equal(message.template.components[0].parameters[0].document.id,'media-1');
+        assert.deepEqual(message.template.components[1].parameters.map(p=>p.text),['Ferretería Norte','Comprobante de venta '+made.created.id]);
+        // The sealed token belongs to its company: copied to another one it does not open.
+        await admin.query("INSERT INTO vega.messaging_settings(company_id,whatsapp_phone_id,whatsapp_token,updated_at,actor_id) VALUES ('backend-b','1234567890',$1,'now','owner')",[stored]);
+        await assert.rejects(context('backend-b',(db,actor)=>setWhatsApp(db,actor,{phoneId:'1234567890'})),/token de WhatsApp guardado/);
+        await admin.query("DELETE FROM vega.messaging_settings WHERE company_id='backend-b'");
+        await context('backend-a',(db,actor)=>setWhatsApp(db,actor,{disconnect:true}));
+        assert.equal((await context('backend-a',messagingStatus)).whatsapp,null);
+        assert.equal((await admin.query("SELECT count(*)::int AS n FROM vega.document_delivery WHERE company_id='backend-a' AND target_kind='document'")).rows[0].n,2,'each successful send is logged');
+      } finally { setWhatsAppTransport(null); if(previousKey===undefined) delete process.env.VEGA_SECRETS_KEY; else process.env.VEGA_SECRETS_KEY=previousKey; }
+    } finally { setMailSender(null); }
   }
 
   // Pool reuse must never retain the previous tenant context.

@@ -55,7 +55,7 @@ export async function executeCommand(
   if (prior) {
     if (prior.actor_id !== actor.id || prior.payload_hash !== hash)
       throw new AppError('Este identificador pertenece a otra operación.', 409);
-    return readState(db, actor);
+    return { ...(await readState(db, actor)), created: createdRecord(prior.result) };
   }
   const company = await db
     .prepare("SELECT * FROM company_settings WHERE id='main'")
@@ -66,13 +66,14 @@ export async function executeCommand(
       'Los datos cambiaron en otra sesión. Actualiza y vuelve a intentarlo.',
       409,
     );
-  const statements: Statement[] = [
+  // The log row carries the record the command created, so a retried request answers the same.
+  const now = new Date().toISOString();
+  const logRow = (result: string | null) =>
     db
-      .prepare(
-        'INSERT INTO command_log (id,actor_id,action,payload_hash,expected_revision,created_at) VALUES (?,?,?,?,?,?)',
-      )
-      .bind(id, actor.id, action, hash, revision, new Date().toISOString()),
-  ];
+      .prepare('INSERT INTO command_log (id,actor_id,action,payload_hash,expected_revision,created_at,result) VALUES (?,?,?,?,?,?,?)')
+      .bind(id, actor.id, action, hash, revision, now, result);
+  const statements: Statement[] = [logRow(null)];
+  let created = '';
   if (dispatchActions.includes(action)) {
     statements.push(...await dispatchCommand(db, actor, action, p));
   } else if (guideActions.includes(action)) {
@@ -83,8 +84,13 @@ export async function executeCommand(
     statements.push(...await purchaseCommand(db, actor, action, p));
   } else {
     const handler = handlers.find(([actions]) => actions.includes(action));
-    if (handler) await handler[1](createCommandContext(db, actor, action, p, revision, company, statements));
+    if (handler) {
+      const ctx = createCommandContext(db, actor, action, p, revision, company, statements);
+      await handler[1](ctx);
+      created = ctx.result.created;
+    }
   }
+  if (created) statements[0] = logRow(created);
   statements.push(db.prepare("UPDATE company_settings SET revision=revision+1 WHERE id='main'").bind());
   try {
     await db.batch(statements);
@@ -127,5 +133,11 @@ export async function executeCommand(
       );
     throw error;
   }
-  return readState(db, actor);
+  return { ...(await readState(db, actor)), created: createdRecord(created) };
+}
+
+/** 'sale:F001-00000012' becomes { kind: 'sale', id: 'F001-00000012' }. */
+function createdRecord(value: unknown) {
+  const m = typeof value === 'string' ? /^(sale|quote):(.+)$/.exec(value) : null;
+  return m ? { kind: m[1] as 'sale' | 'quote', id: m[2] } : null;
 }

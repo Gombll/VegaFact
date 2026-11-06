@@ -96,9 +96,13 @@ export function createCommandContext(
     product.stock = next;
   };
   /** Reserves the next internal document number and queues the counter update. */
+  /** The record the command created, returned to the screen (e.g. sale:F001-00000012). */
+  const result = { created: '' };
   const nextSaleId = () => {
     add('UPDATE company_settings SET next_sale=next_sale+1 WHERE id=?', 'main');
-    return company.series + '-' + String(company.next_sale).padStart(8, '0');
+    const id = company.series + '-' + String(company.next_sale).padStart(8, '0');
+    result.created = 'sale:' + id;
+    return id;
   };
-  return { db, actor, action, p, revision, company, add, s, n, m, dt, one, client, log, movement, nextSaleId };
+  return { db, actor, action, p, revision, company, add, s, n, m, dt, one, client, log, movement, nextSaleId, result };
 }

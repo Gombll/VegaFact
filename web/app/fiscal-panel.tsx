@@ -8,6 +8,7 @@ import { limaDate } from '@/lib/dashboard';
 import { creditReasons, debitReasons, fullCreditReasons, isAcceptedStatus, isFinalStatus, isRejectedStatus, noteReason, statusText, statusTone, voidWindowDays } from '@/lib/sunat-status';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { Snapshot, Command } from './use-vega-state';
+import type { DocumentRequest } from './document-dialog';
 
 type FiscalDoc = Snapshot['fiscalDocuments'][number];
 const money = (n: number | string) => new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(Number(n));
@@ -38,7 +39,7 @@ async function call(body: Record<string, unknown>) {
   return result;
 }
 
-export function FiscalPanel({ state, reload, notice, command }: { state: Snapshot; reload: () => Promise<void>; notice: (s: string) => void; command: Command }) {
+export function FiscalPanel({ state, reload, notice, command, openDocument }: { state: Snapshot; reload: () => Promise<void>; notice: (s: string) => void; command: Command; openDocument?: (request: DocumentRequest) => void }) {
   const [noting, setNoting] = useState<FiscalDoc | null>(null), [voiding, setVoiding] = useState<FiscalDoc | null>(null);
   const notesOf = (d: FiscalDoc) => state.fiscalDocuments.filter((n) => n.reference === d.id && !isRejectedStatus(n.status));
   const referenceOf = (n: FiscalDoc) => state.fiscalDocuments.find((d) => d.id === n.reference);
@@ -134,6 +135,7 @@ export function FiscalPanel({ state, reload, notice, command }: { state: Snapsho
             {can && canVoid(d) && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => setVoiding(d)}>{d.type === '03' ? 'Anular boleta' : 'Dar de baja'}</Button>}
             {can && d.series.startsWith('F') && d.status === 'CREATED' && <Button size="sm" disabled={!!busy} onClick={() => { void run(d.id, { action: 'submit', document: d.id }, (r) => `Envío: ${statusText(String(r.status))}.`); }}>{busy === d.id ? 'Enviando…' : 'Enviar a SUNAT'}</Button>}
             {can && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => { void run(d.id + '-r', { action: 'refresh', document: d.id }, (r) => `Estado: ${statusText(String(r.status))}.`); }}>Consultar estado</Button>}
+            {openDocument && <Button size="sm" variant="outline" onClick={() => openDocument({ ready: { kind: 'fiscal', id: d.id, title: `${typeName(d.type)} ${code(d)}`, clientId: state.sales.find((s) => s.id === d.sale)?.clientId } })}>Ver y enviar</Button>}
             <a className="evidence-link" href={`/api/fiscal/${d.id}/files/pdf`}>PDF</a>
             <a className="evidence-link" href={`/api/fiscal/${d.id}/files/xml`}>XML</a>
             {isFinalStatus(d.status) && <a className="evidence-link" href={`/api/fiscal/${d.id}/files/cdr`}>CDR</a>}

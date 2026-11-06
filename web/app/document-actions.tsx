@@ -1,7 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { FileText, Download, Printer } from 'lucide-react';
+import { FileText, Download, Printer, Send } from 'lucide-react';
 export type SavedDocument = {
   id: string;
   kind: string;
@@ -15,12 +15,15 @@ export function DocumentActions({
   documents,
   onSaved,
   onError,
+  onSend,
 }: {
   kind: string;
   sourceId: string;
   documents: SavedDocument[];
   onSaved: () => Promise<void>;
   onError: (message: string) => void;
+  /** Opens the saved PDF in the document dialog to send it by e-mail or WhatsApp. */
+  onSend?: (document: SavedDocument) => void;
 }) {
   const [busy, setBusy] = useState(false),
     requestId = useRef<string | null>(null);
@@ -85,6 +88,12 @@ export function DocumentActions({
             <Printer size={16} />
             <span>Abrir / imprimir</span>
           </a>
+          {onSend && (
+            <button type="button" onClick={() => onSend(latest)} title="Enviar el PDF por correo o WhatsApp">
+              <Send size={16} />
+              <span>Enviar</span>
+            </button>
+          )}
         </>
       )}
     </div>

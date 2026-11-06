@@ -2,6 +2,21 @@ import { AppError, cents, choice, newId, today } from './core.ts';
 import type { CommandContext } from './command-context.ts';
 import { ubigeoField } from './ubigeo.ts';
 
+/**
+ * Mobile number for WhatsApp in international digits. Spaces, dashes and brackets are ignored;
+ * a 9-digit Peruvian mobile (9xxxxxxxx) gets the country code 51. Empty clears it.
+ */
+export function mobileField(value: unknown) {
+  if (typeof value !== 'string') throw new AppError('Celular inválido.');
+  const raw = value.trim();
+  if (!raw) return '';
+  if (raw.length > 30 || !/^\+?[\d\s().-]+$/.test(raw)) throw new AppError('Celular inválido: usa solo números, con código de país si no es de Perú.');
+  const digits = raw.replace(/\D/g, '');
+  const full = /^9\d{8}$/.test(digits) ? '51' + digits : digits;
+  if (!/^\d{10,15}$/.test(full)) throw new AppError('Celular inválido: ingresa 9 dígitos (Perú) o el número con código de país.');
+  return full;
+}
+
 /** Optional weight in kg: empty keeps it unknown. */
 export function weightField(value: unknown, label: string) {
   if (value === undefined || value === null || value === '') return null;
@@ -44,6 +59,8 @@ export async function catalogCommand(ctx: CommandContext) {
       email = s('email', 254, true);
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       throw new AppError('Correo inválido.');
+    // Mobile for WhatsApp: forms that do not send it keep the stored one.
+    const phone = p.phone === undefined ? null : mobileField(p.phone);
     const credit = cents(p.credit ?? 0, 'Límite de crédito');
     // Forms that do not send the ubigeo keep the stored one.
     const ubigeo = p.ubigeo === undefined ? null : ubigeoField(p.ubigeo, 'Ubigeo de la dirección');
@@ -57,18 +74,19 @@ export async function catalogCommand(ctx: CommandContext) {
           'El documento de un cliente registrado no puede cambiar.',
         );
       add(
-        'UPDATE client SET name=?,contact=?,address=?,email=?,credit_cents=?,ubigeo=COALESCE(?,ubigeo) WHERE id=?',
+        'UPDATE client SET name=?,contact=?,address=?,email=?,credit_cents=?,ubigeo=COALESCE(?,ubigeo),phone=COALESCE(?,phone) WHERE id=?',
         name,
         contact,
         address,
         email,
         credit,
         ubigeo,
+        phone,
         s('target'),
       );
     } else
       add(
-        'INSERT INTO client (id,doc,name,contact,address,email,credit_cents,ubigeo) VALUES (?,?,?,?,?,?,?,?)',
+        'INSERT INTO client (id,doc,name,contact,address,email,credit_cents,ubigeo,phone) VALUES (?,?,?,?,?,?,?,?,?)',
         doc,
         doc,
         name,
@@ -77,6 +95,7 @@ export async function catalogCommand(ctx: CommandContext) {
         email,
         credit,
         ubigeo ?? '',
+        phone ?? '',
       );
   } else if (action === 'Botella') {
     const code = s('code', 60).toUpperCase(),

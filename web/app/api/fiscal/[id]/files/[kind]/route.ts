@@ -13,7 +13,8 @@ async function handleGET(request: Request, { params }: { params: Promise<{ id: s
     return new Response(file.bytes as BodyInit, {
       headers: {
         'Content-Type': file.type,
-        'Content-Disposition': `attachment; filename="${file.filename}"`,
+        // ?inline shows the PDF in the browser (preview and printing); otherwise it downloads.
+        'Content-Disposition': `${kind === 'pdf' && new URL(request.url).searchParams.has('inline') ? 'inline' : 'attachment'}; filename="${file.filename}"`,
         'Cache-Control': 'private, no-store',
         'X-Content-Type-Options': 'nosniff',
       },

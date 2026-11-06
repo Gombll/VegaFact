@@ -1,4 +1,5 @@
 import { technicalRoles } from '../lib/maintenance.ts';
+import { mailConfigured } from './mail.ts';
 export interface Statement {
   bind(...values: unknown[]): Statement;
   first<T = Record<string, unknown>>(): Promise<T | null>;
@@ -216,7 +217,7 @@ export async function readState(db: Database, actor: Actor) {
     "SELECT *,next_sale AS nextSale FROM company_settings WHERE id='main'",
     'SELECT b.*,b.last_test AS lastTest,b.next_inspection AS nextInspection,b.gross_weight_kg AS grossWeight FROM bottle b ORDER BY b.id',
     finance
-      ? 'SELECT id,doc,name,contact,address,ubigeo,email,credit_cents/100.0 AS credit,0 AS debt FROM client ORDER BY name'
+      ? 'SELECT id,doc,name,contact,address,ubigeo,email,phone,credit_cents/100.0 AS credit,0 AS debt FROM client ORDER BY name'
       : 'SELECT id,doc,name,contact,address,ubigeo,0 AS debt FROM client ORDER BY name',
     `SELECT r.id,c.name AS client,c.id AS clientId,r.bottle_id AS bottle,r.contract_id AS contract,r.start_date AS start,r.end_date AS end,CASE WHEN r.state='Activo' AND r.end_date<date('now','-5 hours') THEN 'Vencido' ELSE r.state END AS state,${finance ? 'r.rate_cents/100.0' : '0'} AS rate,r.period,r.address,r.conditions FROM rental r JOIN client c ON c.id=r.client_id ORDER BY r.start_date DESC`,
     finance
@@ -367,6 +368,8 @@ export async function readState(db: Database, actor: Actor) {
     carriers: r[46].results,
     transportGuides: r[47].results,
     fiscalVoids: r[48].results,
+    // Which channels can send documents: mail is configured on the server, WhatsApp per company.
+    delivery: { email: mailConfigured(), whatsapp: finance && Boolean(await db.prepare('SELECT 1 AS ok FROM messaging_settings').first()) },
     // Shown in the interface only: issuing requires an ApiFact issuer linked to this company.
     apiFactReady: Boolean(process.env.APIFACT_BASE_URL && process.env.APIFACT_ENCRYPTION_KEY),
   };
