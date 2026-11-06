@@ -29,12 +29,12 @@ La aplicación se conecta con un **rol restringido** (`vegafact_app`: sin superu
 ```sh
 git clone <repositorio> && cd VegaFact/web/deploy
 cp .env.example .env
-# Completa .env: VEGA_DOMAIN, POSTGRES_PASSWORD y VEGA_RUNTIME_PASSWORD (openssl rand -hex 32)
+# Completa .env: VEGA_DOMAIN, POSTGRES_PASSWORD, VEGA_RUNTIME_PASSWORD y VEGA_SETUP_TOKEN (openssl rand -hex 32)
 docker compose up -d --build
 docker compose logs -f migrate app
 ```
 
-Al abrir `https://<VEGA_DOMAIN>` aparece la configuración inicial del administrador, igual que en local.
+Al abrir `https://<VEGA_DOMAIN>` aparece la configuración inicial del administrador. A diferencia de la versión local, pide el **código de instalación**: el valor de `VEGA_SETUP_TOKEN` del archivo `.env`. Así nadie más puede reclamar la cuenta de administrador aunque el sitio ya sea público.
 
 ## Pasar los datos de la versión local
 
@@ -92,11 +92,12 @@ Si se usa un servicio administrado (RDS, Cloud SQL, Neon, etc.):
 | Variable | Uso |
 | --- | --- |
 | `VEGA_DEPLOYMENT=cloud` | Activa el modo nube. Ya viene en la imagen. |
+| `VEGA_SETUP_TOKEN` | Código de instalación que pide la configuración inicial (32 caracteres o más). |
 | `APP_ORIGIN` | `https://dominio`. Solo se atiende ese host. Las escrituras deben venir de ese origen y los enlaces de invitación se arman con él, nunca con cabeceras de la petición. |
 | `VEGA_TRUST_PROXY=1` | La IP del cliente es la última entrada de `X-Forwarded-For` (la que agrega Caddy). Se usa para los límites de inicio de sesión. |
 | `DATABASE_URL` | Conexión con el rol restringido. |
 | `VEGA_DOCUMENTS_PATH` | Carpeta de PDF, firmas y fotos (`/app/data/documents`, en un volumen). |
-| `SMTP_URL`, `MAIL_FROM` | Correo saliente para recuperar la contraseña (`smtps://usuario:clave@servidor:465`). Sin ellos, la opción avisa que se pida el cambio al administrador. |
+| `SMTP_URL`, `MAIL_FROM` | Correo saliente para recuperar la contraseña (`smtps://usuario:clave@servidor:465`; con `smtp://…:587` STARTTLS es obligatorio). Sin ellos, la opción avisa que se pida el cambio al administrador. |
 | `APIFACT_*` | Facturación electrónica; ver `apifact-integracion.md`. `APIFACT_INTERNAL_HOST` permite `http://` solo hacia ese host de la red interna. |
 
 ## Seguridad incluida

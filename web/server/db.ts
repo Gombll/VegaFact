@@ -34,6 +34,34 @@ export function tokenHash(headers:Headers) {
 type CompanyOption={id:string;name:string};
 const context=new AsyncLocalStorage<{db:Database;actor:Actor;company:string;companies:CompanyOption[]}>();
 class ResponseFailure extends Error { response:Response; constructor(response:Response){super('Request failed');this.response=response;} }
+/** Largest request body a tenant route accepts (evidence photos are the biggest, about 4.5 MB). */
+const bodyLimit=5_000_000;
+/**
+ * Receives the whole body before the company transaction starts. The transaction holds the
+ * company lock and one of the shared pool connections, so it must never wait on a slow client.
+ */
+export async function receivedRequest(request:Request,bodyDeadline=15_000):Promise<Request> {
+  if(!request.body||request.method==='GET'||request.method==='HEAD') return request;
+  if(Number(request.headers.get('content-length')||0)>bodyLimit) throw new AppError('Solicitud demasiado grande.',413);
+  const reader=request.body.getReader(), chunks:Uint8Array[]=[]; let size=0, late=false;
+  const timer=setTimeout(()=>{late=true;void reader.cancel().catch(()=>{});},bodyDeadline);
+  try {
+    for(;;) {
+      const {done,value}=await reader.read();
+      if(done) break;
+      size+=value.length;
+      if(size>bodyLimit) {void reader.cancel().catch(()=>{});throw new AppError('Solicitud demasiado grande.',413);}
+      chunks.push(value);
+    }
+  } catch(error) {
+    if(error instanceof AppError) throw error;
+    throw new AppError(late?'La solicitud tardó demasiado en llegar.':'La solicitud se interrumpió.',408);
+  } finally { clearTimeout(timer); }
+  if(late) throw new AppError('La solicitud tardó demasiado en llegar.',408);
+  return new Request(request.url,{method:request.method,headers:request.headers,body:Buffer.concat(chunks)});
+}
+/** PostgreSQL lock_not_available: another request of the company kept the lock past lock_timeout. */
+const lockBusy=(error:unknown)=>typeof error==='object'&&error!==null&&'code' in error&&error.code==='55P03';
 export function database() { const state=context.getStore(); if(!state) throw new Error('Operación fuera de una transacción empresarial.'); return state.db; }
 export function requestActor() { const state=context.getStore(); if(!state) throw new AppError('Inicia sesión.',401); return state.actor; }
 export function requestCompany() { const state=context.getStore(); if(!state) throw new AppError('Inicia sesión.',401); return state.company; }
@@ -46,9 +74,11 @@ export function withRequest<T extends unknown[]>(handler:(request:Request,...arg
       if(typeof session.account!=='string'||typeof session.company!=='string') throw new AppError('La sesión terminó. Inicia sesión nuevamente.',401);
       const company=session.company;
       const companies=Array.isArray(session.companies)?session.companies.filter((item):item is CompanyOption=>typeof item==='object'&&item!==null&&typeof item.id==='string'&&typeof item.name==='string'):[];
-      return await withCompanyDatabase(pool(),session.account,company,(db,actor)=>context.run({db,actor,company,companies},async()=>{const response=await handler(request,...args);if(response.status>=400)throw new ResponseFailure(response);return response;}));
+      const received=await receivedRequest(request);
+      return await withCompanyDatabase(pool(),session.account,company,(db,actor)=>context.run({db,actor,company,companies},async()=>{const response=await handler(received,...args);if(response.status>=400)throw new ResponseFailure(response);return response;}));
     } catch(error) {
       if(error instanceof ResponseFailure) return error.response;
+      if(lockBusy(error)) return Response.json({error:'La empresa está terminando otra operación (por ejemplo, un envío a SUNAT). Reintenta en unos segundos.'},{status:409,headers:{'Cache-Control':'no-store'}});
       return Response.json({error:error instanceof AppError?error.message:'No se pudo completar la operación en PostgreSQL.'},{status:error instanceof AppError?error.status:503,headers:{'Cache-Control':'no-store'}});
     }
   };

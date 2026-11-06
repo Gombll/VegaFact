@@ -1,8 +1,18 @@
-import { createHash,randomBytes } from 'node:crypto';
+import { createHash,randomBytes,timingSafeEqual } from 'node:crypto';
 import { AppError,text } from './core.ts';
 import { authService,rateAllowed,tokenHash } from './db.ts';
-import { clientAddress } from './deployment.ts';
+import { clientAddress,cloudDeployment } from './deployment.ts';
 import { passwordHash,passwordMatches } from './local-auth.ts';
+/** In the cloud the first-run setup is reachable from the Internet until it completes, so it
+ * also requires the VEGA_SETUP_TOKEN that only the operator holds in the server environment. */
+export const setupTokenRequired = () => cloudDeployment();
+function assertSetupToken(given:unknown) {
+  if(!setupTokenRequired()) return;
+  const expected=Buffer.from(process.env.VEGA_SETUP_TOKEN||'');
+  if(expected.length<32) throw new AppError('Configura VEGA_SETUP_TOKEN (32 caracteres o más) en el servidor antes de la configuración inicial.',503);
+  const provided=Buffer.from(typeof given==='string'?given:'');
+  if(provided.length!==expected.length||!timingSafeEqual(provided,expected)) throw new AppError('Código de instalación incorrecto.',403);
+}
 export async function access(input:Record<string,unknown>,headers:Headers):Promise<string|null> {
   const token=tokenHash(headers);
   if(input.action==='logout') {await authService('logout',{token});return '';}
@@ -23,7 +33,10 @@ export async function access(input:Record<string,unknown>,headers:Headers):Promi
   const email=text(input.email,'Correo',254).toLowerCase();
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AppError('Correo inválido.');
   let account:unknown;
-  if(input.action==='setup') account=(await authService('setup',{email,name:text(input.name,'Nombre',100),hash:passwordHash(input.password)})).account;
+  if(input.action==='setup') {
+    assertSetupToken(input.setupToken);
+    account=(await authService('setup',{email,name:text(input.name,'Nombre',100),hash:passwordHash(input.password)})).account;
+  }
   else if(input.action==='login') {
     const row=await authService('lookup',{email});
     if(!passwordMatches(input.password,typeof row.hash==='string'?row.hash:null)) throw new AppError('Correo o contraseña incorrectos.',401);

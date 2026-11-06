@@ -18,6 +18,15 @@ try{
  const {pool,authService,tokenHash}=await import('../server/db.ts');runtime=pool();
  assert.equal((await authService('status')).setupNeeded,true);
  const original='Prueba-segura-12345',updated='Nueva-prueba-54321';
+ // In the cloud the public first-run setup also needs the operator's installation code.
+ Object.assign(process.env,{VEGA_DEPLOYMENT:'cloud'});
+ const claim={action:'setup',name:'Intruso',email:'intruder@example.invalid',password:'Intruso-seguro-123'};
+ await assert.rejects(access(claim,new Headers()),/VEGA_SETUP_TOKEN/);
+ process.env.VEGA_SETUP_TOKEN='c'.repeat(40);
+ await assert.rejects(access({...claim,setupToken:'d'.repeat(40)},new Headers()),/Código de instalación incorrecto/);
+ await assert.rejects(access({...claim,setupToken:'c'.repeat(39)},new Headers()),/Código de instalación incorrecto/);
+ assert.equal((await authService('status')).setupNeeded,true);
+ delete process.env.VEGA_DEPLOYMENT; delete process.env.VEGA_SETUP_TOKEN;
  const token=await access({action:'setup',name:'Owner',email:'owner@example.invalid',password:original},new Headers());
  assert.equal((await authService('status')).setupNeeded,false);
  const headers=new Headers({cookie:'vega_session='+token});
@@ -105,6 +114,40 @@ try{
  assert.ok((await authService('session',{token:tokenHash(headers)})).account);
  const sellerLogin=await access({action:'login',email:'seller@example.invalid',password:'Vendedor-prueba-123'},new Headers());
  assert.ok(sellerLogin);
+ const sellerHeaders=new Headers({cookie:'vega_session='+sellerLogin});
+ // Another Administrador of the owner's company cannot take over the platform owner account.
+ await assert.rejects(access({action:'password',target:'owner',currentPassword:'Vendedor-prueba-123',password:'Toma-de-control-123'},sellerHeaders),/acceso/);
+ // A password a tenant administrator assigns is not proof of owning the email: onboarding a
+ // company for that email still needs the invitation, and the new membership waits for it.
+ await admin.query("INSERT INTO vega.app_user(company_id,id,name,email,role) VALUES($1,'future','Futuro','future@example.invalid','Vendedor')",[originalCompany]);
+ assert.equal(await access({action:'password',target:'future',currentPassword:'Vendedor-prueba-123',password:'Asignada-por-otro-123'},sellerHeaders),null);
+ const pending=await createCompany({...input,name:'Empresa por invitar',ruc:'20100066603',adminEmail:'future@example.invalid'},headers,'http://127.0.0.1:3000');
+ assert.equal(pending.invitationRequired,true);assert.ok(pending.invitationUrl);
+ const presetToken=await access({action:'login',email:'future@example.invalid',password:'Asignada-por-otro-123'},new Headers());
+ const presetHeaders=new Headers({cookie:'vega_session='+presetToken});
+ assert.equal((await authService('session',{token:tokenHash(presetHeaders)})).companies.length,1);
+ await assert.rejects(access({action:'switch',company:pending.id},presetHeaders),/acceso/i);
+ assert.equal((await platformService('list',headers)).find(c=>c.id===pending.id).credentialConfigured,false);
+ const renewedPending=await renewInvitation(pending.id,headers,'http://127.0.0.1:3000');
+ await invitation('accept',new URL(renewedPending.invitationUrl).searchParams.get('token'),'Elegida-por-titular-123');
+ assert.deepEqual(await authService('session',{token:tokenHash(presetHeaders)}),{});
+ await assert.rejects(access({action:'login',email:'future@example.invalid',password:'Asignada-por-otro-123'},new Headers()),/incorrectos/);
+ const holderHeaders=new Headers({cookie:'vega_session='+await access({action:'login',email:'future@example.invalid',password:'Elegida-por-titular-123'},new Headers())});
+ await access({action:'switch',company:pending.id},holderHeaders);
+ assert.equal((await authService('session',{token:tokenHash(holderHeaders)})).company,pending.id);
+ assert.equal((await platformService('list',headers)).find(c=>c.id===pending.id).credentialConfigured,true);
+ // The RUC binds the ApiFact issuer: tenants cannot change it, and nobody can once it is linked.
+ const futureAccount=(await admin.query("SELECT id FROM vega.account WHERE email='future@example.invalid'")).rows[0].id;
+ const ownerAccount=(await authService('session',{token:tokenHash(headers)})).account;
+ const changeRuc=async(company,account,ruc)=>{
+  await admin.query('BEGIN');
+  try{await admin.query("SELECT set_config('vega.account_id',$1,true)",[account]);await admin.query("UPDATE vega.company_settings SET ruc=$2 WHERE company_id=$1 AND id='main'",[company,ruc]);await admin.query('COMMIT');}
+  catch(error){await admin.query('ROLLBACK');throw error;}
+ };
+ await assert.rejects(changeRuc(pending.id,futureAccount,'20601030013'),/company_ruc_platform_managed/);
+ await changeRuc(pending.id,ownerAccount,'20601030013');
+ assert.equal((await admin.query('SELECT ruc FROM vega.company_registry WHERE id=$1',[pending.id])).rows[0].ruc,'20601030013');
+ await assert.rejects(changeRuc(created.id,ownerAccount,'20601030021'),/company_ruc_locked/);
  await assert.rejects(createCompany({...input,ruc:'20100070971'},new Headers({cookie:'vega_session='+sellerToken}),'http://127.0.0.1:3000'),/RUC no es válido/);
  await assert.rejects(createCompany({...input,ruc:'20100070970'},new Headers({cookie:'vega_session='+sellerToken}),'http://127.0.0.1:3000'),/Solo el propietario/);
  await assert.rejects(access({action:'login',email:'owner@example.invalid',password:'incorrecta'},new Headers()),/incorrectos/);

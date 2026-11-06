@@ -16,9 +16,22 @@ void test('local mode serves only loopback addresses', () => {
   withEnv({ VEGA_DEPLOYMENT: undefined, NEXT_PUBLIC_VEGA_LOCAL: '1' }, () => {
     assert.doesNotThrow(() => assertAppRequest(request('http://127.0.0.1:3000/api/local-auth')));
     assert.throws(() => assertAppRequest(request('http://192.168.1.20:3000/api/local-auth')), /Acceso local/);
+    // Another port of the same computer is another program: neither served nor used in links.
+    assert.throws(() => assertAppRequest(request('http://localhost:9999/api/password-reset')), /Acceso local/);
+    assert.equal(appOrigin(request('http://localhost:9999/x')), 'http://localhost:3000');
+    assert.ok(!sameOrigin(request('http://localhost:9999/x', { origin: 'http://localhost:9999' })));
+    assert.equal(appOrigin(request('http://rebound.example:3000/x')), 'http://127.0.0.1:3000');
     assert.equal(appOrigin(request('http://localhost:3000/x')), 'http://localhost:3000');
     assert.ok(sameOrigin(request('http://localhost:3000/x', { origin: 'http://localhost:3000' })));
     assert.equal(clientAddress(new Headers({ 'x-forwarded-for': '1.2.3.4' })), 'local');
+  });
+});
+
+void test('local mode follows VEGA_LOCAL_PORT when the server runs on another port', () => {
+  withEnv({ VEGA_DEPLOYMENT: undefined, NEXT_PUBLIC_VEGA_LOCAL: '1', VEGA_LOCAL_PORT: '3100' }, () => {
+    assert.doesNotThrow(() => assertAppRequest(request('http://127.0.0.1:3100/api/local-auth')));
+    assert.throws(() => assertAppRequest(request('http://127.0.0.1:3000/api/local-auth')), /Acceso local/);
+    assert.equal(appOrigin(request('http://127.0.0.1:3100/x')), 'http://127.0.0.1:3100');
   });
 });
 

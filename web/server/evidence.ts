@@ -15,6 +15,14 @@ function attachment(value: unknown, max: number): Attachment | null {
   if (match[1] === 'png') {
     if (b.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' || b.subarray(12, 16).toString() !== 'IHDR') throw new AppError('PNG inválido.');
     width = b.readUInt32BE(16); height = b.readUInt32BE(20);
+    // The PDF decoder sizes the image from the last IHDR it meets, so a second one could declare
+    // dimensions this check never saw: a valid PNG has exactly one, right after the signature.
+    for (let offset = 8 + 12 + b.readUInt32BE(8); offset + 8 <= b.length;) {
+      const length = b.readUInt32BE(offset), type = b.subarray(offset + 4, offset + 8).toString('latin1');
+      if (type === 'IHDR' || length > b.length) throw new AppError('PNG inválido.');
+      if (type === 'IEND') break;
+      offset += 12 + length;
+    }
   } else {
     if (b[0] !== 255 || b[1] !== 216) throw new AppError('JPEG inválido.');
     let offset = 2;

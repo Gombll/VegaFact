@@ -38,8 +38,10 @@ try {
   // Local test cluster uses trust authentication; this role is removed in finally.
   runtime=new pg.Pool({database,user:role,password:rolePassword,max:2});
   for (const company of ['backend-a','backend-b']) {
-    await admin.query('INSERT INTO vega.company_registry(id,name) VALUES($1,$1)',[company]);
-    await admin.query("INSERT INTO vega.company_settings(company_id,id,name,warehouse) VALUES($1,'main',$1,'Principal')",[company]);
+    // The platform registers the RUC when it creates a company; tenants cannot change it later.
+    const ruc=company==='backend-a'?'20100070970':'';
+    await admin.query('INSERT INTO vega.company_registry(id,name,ruc) VALUES($1,$1,$2)',[company,ruc]);
+    await admin.query("INSERT INTO vega.company_settings(company_id,id,name,ruc,warehouse) VALUES($1,'main',$1,$2,'Principal')",[company,ruc]);
     await admin.query("INSERT INTO vega.warehouse(company_id,id,name) VALUES($1,'main','Principal')",[company]);
     // provision_member links the new user to the existing account with the same email.
     await admin.query('INSERT INTO vega.account(id,email) VALUES($1,$2)',[company,company+'@example.invalid']);
@@ -120,6 +122,11 @@ try {
   const drawnId=(await evidence({signature:png(120,40),signatureMethod:'Trazada en pantalla'})).id;
   const attachedId=(await evidence({signature:png(120,40),signatureMethod:'Imagen adjunta'})).id;
   const legacyId=(await evidence({signature:png(60,20)})).id;
+  // A second IHDR would make the PDF decoder allocate dimensions the size check never saw.
+  const twoHeaders=(()=>{ const b=Buffer.from(png(1,1).split(',')[1],'base64'), second=Buffer.from(b.subarray(8,33));
+    second.writeUInt32BE(9000,8); second.writeUInt32BE(9000,12);
+    return 'data:image/png;base64,'+Buffer.concat([b.subarray(0,33),second,b.subarray(33)]).toString('base64'); })();
+  await assert.rejects(evidence({signature:twoHeaders,signatureMethod:'Imagen adjunta'}),/PNG inválido/);
   await assert.rejects(evidence({signature:'data:image/jpeg;base64,'+Buffer.from([255,216,255,192,0,17,8,0,10,0,10,3,1,34,0,2,17,1,3,17,1,255,217,0]).toString('base64'),signatureMethod:'Trazada en pantalla'}),/PNG/);
   assert.equal(await pages(drawnId),1);
   assert.equal(await pages(attachedId),2);
@@ -187,6 +194,7 @@ try {
   assert.equal((await snapshot('backend-a')).ops.users.find(u=>u.id===seller).state,'Inactivo');
   const series=String(cancelled.ops.company.series);
   await assert.rejects(run('backend-a','Empresa',{name:'Backend A',ruc:'20123456789',address:'Lima',warehouse:'Principal',series,tax:18}),/dígito verificador/);
+  await assert.rejects(run('backend-a','Empresa',{name:'Backend A',ruc:'20601030013',address:'Lima',warehouse:'Principal',series,tax:18}),/administrador de la plataforma/);
   await run('backend-a','Empresa',{name:'Backend A',ruc:'20100070970',address:'Lima',warehouse:'Principal',series,tax:18});
   const session=(await snapshot('backend-a')).cashSessions.find(c=>!c.closed).id;
   await run('backend-a','Movimiento de caja',{session,kind:'Ingreso manual',amount:20,note:'Fondo'});

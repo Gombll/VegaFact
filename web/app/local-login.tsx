@@ -5,15 +5,15 @@ import { Button } from '@/components/ui/button';
 import { VegaBrand } from './vega-brand';
 import { ForgotPassword, ResetPassword } from './password-recovery';
 export function LocalLogin({ reload }: { reload: () => Promise<void> }) {
-  const [setup, setSetup] = useState<boolean | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [retry, setRetry] = useState(0), [passwordChanged, setPasswordChanged] = useState(false), [mode, setMode] = useState<'login' | 'forgot' | 'reset'>('login'), [resetToken, setResetToken] = useState('');
+  const [setup, setSetup] = useState<boolean | null>(null), [tokenRequired, setTokenRequired] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false), [retry, setRetry] = useState(0), [passwordChanged, setPasswordChanged] = useState(false), [mode, setMode] = useState<'login' | 'forgot' | 'reset'>('login'), [resetToken, setResetToken] = useState('');
   const id = useId();
   useEffect(() => {
     let active = true;
     void fetch('/api/local-auth', { cache: 'no-store' }).then(async (r) => {
-      const data = await r.json() as { setupNeeded: boolean; error?: string };
+      const data = await r.json() as { setupNeeded: boolean; setupTokenRequired?: boolean; error?: string };
       if (!r.ok) throw new Error(data.error || 'No se pudo comprobar el acceso local.');
       if (active) {
-        setSetup(data.setupNeeded); setError('');
+        setSetup(data.setupNeeded); setTokenRequired(data.setupTokenRequired === true); setError('');
         const url = new URL(window.location.href);
         // A reset link carries its token once; it leaves the address bar (and history) right away.
         const reset = url.searchParams.get('reset');
@@ -36,7 +36,7 @@ export function LocalLogin({ reload }: { reload: () => Promise<void> }) {
     if (setup && data.password !== data.confirm) { setError('Las contraseñas no coinciden.'); return; }
     setBusy(true); setError('');
     try {
-      const response = await fetch('/api/local-auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: setup ? 'setup' : 'login', email: data.email, name: data.name, password: data.password }) });
+      const response = await fetch('/api/local-auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: setup ? 'setup' : 'login', email: data.email, name: data.name, password: data.password, setupToken: data.setupToken }) });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error || 'No se pudo iniciar sesión.');
       await reload();
@@ -48,6 +48,7 @@ export function LocalLogin({ reload }: { reload: () => Promise<void> }) {
     {error && <p role="alert" className="rental-charge-error">{error}</p>}
     {!setup && mode === 'forgot' ? <ForgotPassword back={() => setMode('login')} /> : !setup && mode === 'reset' ? <ResetPassword token={resetToken} done={() => { setMode('login'); setResetToken(''); setPasswordChanged(true); }} /> : setup === null ? <>{error ? <Button onClick={() => { setError(''); setRetry((n) => n + 1); }}>Reintentar conexión</Button> : <output>Comprobando la configuración local…</output>}</> : <form className="record-form" aria-busy={busy} onSubmit={(e) => { void submit(e); }}>
       {setup && <label htmlFor={id + '-name'}>Nombre del administrador<Input id={id + '-name'} name="name" maxLength={100} autoComplete="name" required disabled={busy} /></label>}
+      {setup && tokenRequired && <label htmlFor={id + '-token'}>Código de instalación<Input id={id + '-token'} name="setupToken" type="password" maxLength={256} autoComplete="off" required disabled={busy} /><small>Es el valor de VEGA_SETUP_TOKEN en el archivo .env del servidor.</small></label>}
       <label htmlFor={id + '-email'}>Correo<Input id={id + '-email'} name="email" type="email" maxLength={254} autoComplete="username" required disabled={busy} /></label>
       <label htmlFor={id + '-password'}>Contraseña<Input id={id + '-password'} name="password" type="password" minLength={setup ? 12 : undefined} maxLength={128} autoComplete={setup ? 'new-password' : 'current-password'} required disabled={busy} /></label>
       {setup && <label htmlFor={id + '-confirm'}>Repite la contraseña<Input id={id + '-confirm'} name="confirm" type="password" minLength={12} maxLength={128} autoComplete="new-password" required disabled={busy} /></label>}

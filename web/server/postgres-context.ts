@@ -29,6 +29,9 @@ export async function withCompanyTransaction<T>(
     const member = result.rows[0];
     if (!member) throw new Error('No tienes acceso activo a esta empresa.');
     // Serializes balance/revision changes within a company, without blocking other companies.
+    // A request waiting for the lock still holds a pooled connection, so the wait is bounded:
+    // a long ApiFact call in one request cannot drain the pool every company shares.
+    await connection.query("SET LOCAL lock_timeout = '8s'");
     const settings = await connection.query("SELECT id FROM vega.company_settings WHERE company_id=$1 AND id='main' FOR UPDATE", [companyId]);
     if (!settings.rows.length) throw new Error('La empresa no está inicializada.');
     const value = await work(connection, { userId: String(member.id), role: String(member.role) });

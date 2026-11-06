@@ -40,6 +40,7 @@ services:
     environment:
       DATABASE_URL: postgresql://vegafact_app:${VEGA_RUNTIME_PASSWORD}@db:5432/vegafact
       APP_ORIGIN: https://${VEGA_DOMAIN:?define VEGA_DOMAIN}
+      VEGA_SETUP_TOKEN: ${VEGA_SETUP_TOKEN:?define VEGA_SETUP_TOKEN}
       VEGA_TRUST_PROXY: "1"
       APIFACT_BASE_URL: ${APIFACT_BASE_URL:-}
       APIFACT_ADMIN_KEY: ${APIFACT_ADMIN_KEY:-}

@@ -16,9 +16,19 @@ function configuredOrigin() {
   return url;
 }
 
-/** Origin the browser uses for this app: APP_ORIGIN in the cloud, the request's own origin locally. */
+const loopbackHosts = ['127.0.0.1', 'localhost', '[::1]'];
+/** Port the local server listens on (start-local uses 3000); VEGA_LOCAL_PORT when it runs elsewhere. */
+const localPort = () => process.env.VEGA_LOCAL_PORT || '3000';
+
+/**
+ * Origin the browser uses for this app: APP_ORIGIN in the cloud, the loopback name of the request
+ * on the configured local port otherwise. Never the request's port: links mailed from it (password
+ * recovery, invitations) must not point to another program listening on the same computer.
+ */
 export function appOrigin(request: Request) {
-  return cloudDeployment() ? configuredOrigin().origin : new URL(request.url).origin;
+  if (cloudDeployment()) return configuredOrigin().origin;
+  const { hostname } = new URL(request.url);
+  return `http://${loopbackHosts.includes(hostname) ? hostname : '127.0.0.1'}:${localPort()}`;
 }
 
 /** Writes must come from the app's own pages. */
@@ -35,8 +45,8 @@ export function assertAppRequest(request: Request, writing = false) {
   const url = new URL(request.url);
   if (cloudDeployment()) {
     if (url.hostname !== configuredOrigin().hostname) throw new AppError('Dirección no autorizada.', 403);
-  } else if (process.env.NEXT_PUBLIC_VEGA_LOCAL !== '1' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
-    throw new AppError('Acceso local no disponible.', 403);
+  } else if (process.env.NEXT_PUBLIC_VEGA_LOCAL !== '1' || !loopbackHosts.includes(url.hostname) || (url.port || '80') !== localPort()) {
+    throw new AppError('Acceso local no disponible en esta dirección.', 403);
   }
   if (writing && !sameOrigin(request)) throw new AppError('Origen no autorizado.', 403);
 }
