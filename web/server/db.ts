@@ -10,7 +10,14 @@ if (existsSync('.env.local')) loadEnvFile('.env.local');
 let connectionPool: pg.Pool | undefined;
 export function pool() {
   if (!process.env.DATABASE_URL) throw new AppError('Falta configurar PostgreSQL (DATABASE_URL).',503);
-  return connectionPool ??= new pg.Pool({connectionString:process.env.DATABASE_URL,max:8,connectionTimeoutMillis:5000,idleTimeoutMillis:30000});
+  if(!connectionPool) {
+    connectionPool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:8,connectionTimeoutMillis:5000,idleTimeoutMillis:30000});
+    // PostgreSQL may drop idle connections (restart, crash recovery, network). The pool discards the
+    // broken client and opens a new one on the next request; without this listener the error would
+    // be unhandled and stop the whole server.
+    connectionPool.on('error',(error)=>console.error('PostgreSQL cerró una conexión inactiva:',error.message));
+  }
+  return connectionPool;
 }
 export async function authService(action:string,data:Record<string,unknown>={}) {
   try {const result=await pool().query('SELECT vega.auth_service($1,$2::jsonb) AS result',[action,JSON.stringify(data)]);
