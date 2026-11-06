@@ -4,6 +4,8 @@ import type { Actor, Database } from './core.ts';
 import { issuerRequest } from './apifact.ts';
 import { validRuc } from '../lib/company.ts';
 import { buildFiscalPdf } from './fiscal-pdf.ts';
+import { loadBrand } from './pdf-brand.ts';
+import type { Storage } from './documents.ts';
 import { creditReasons, debitReasons, fullCreditReasons, isAcceptedStatus, isFinalStatus, noteReason, voidWindowDays } from '../lib/sunat-status.ts';
 // Rows from sale, client, product and fiscal tables.
 // oxlint-disable-next-line typescript/no-explicit-any
@@ -193,19 +195,18 @@ export async function followFiscal(db: Database, actor: Actor, input: Record<str
 }
 
 /** XML or CDR of a document, as returned by ApiFact. */
-export async function fiscalFile(db: Database, actor: Actor, id: string, kind: string) {
+export async function fiscalFile(db: Database, actor: Actor, id: string, kind: string, storage: Storage | null = null) {
   if (!['Administrador', 'Contador', 'Vendedor'].includes(actor.role)) throw new AppError('Tu rol no permite descargar comprobantes electrónicos.', 403);
   if (!['xml', 'cdr', 'pdf'].includes(kind)) throw new AppError('Archivo inválido.');
   const doc = await db.prepare('SELECT * FROM fiscal_document WHERE id=?').bind(id).first<Row>();
   if (!doc?.apifact_id) throw new AppError('Comprobante inexistente.', 404);
   // The printed representation is built here from the issued payload; it does not need ApiFact.
   if (kind === 'pdf') {
-    const company = await db.prepare("SELECT name,ruc,address FROM company_settings WHERE id='main'").first<Row>();
     // A note prints the customer of the document it modifies, and its lines (a total annulment repeats them).
     const reference = doc.reference_id ? await db.prepare('SELECT * FROM fiscal_document WHERE id=?').bind(doc.reference_id).first<Row>() : null;
     const payload = (reference ?? doc).payload as Row;
     const bytes = await buildFiscalPdf({
-      company: { name: String(company?.name ?? ''), ruc: String(company?.ruc ?? ''), address: String(company?.address ?? '') },
+      company: await loadBrand(db, storage),
       type: doc.type, series: doc.series, number: Number(doc.number), issueDate: doc.issue_date, sale: doc.sale_id ?? reference?.sale_id,
       customer: payload.customer, payment: reference ? { condition: 'Contado' } : payload.payment, lines: (doc.payload as Row).lines ?? payload.lines,
       note: reference ? { reference: `${reference.type === '01' ? 'Factura' : 'Boleta'} ${reference.series}-${String(reference.number).padStart(8, '0')}`, reasonCode: doc.reason_code, reason: noteReason(doc.type, doc.reason_code), description: doc.note_description } : undefined,

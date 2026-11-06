@@ -1,6 +1,7 @@
 import { AppError, authenticate } from '@/server/core';
 import { database, withRequest } from '@/server/db';
 import { fiscalFile } from '@/server/fiscal';
+import { documentStorage } from '@/server/file-storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,7 +9,7 @@ async function handleGET(request: Request, { params }: { params: Promise<{ id: s
   try {
     const db = database(), actor = await authenticate(db, request.headers);
     const { id, kind } = await params;
-    const file = await fiscalFile(db, actor, id, kind);
+    const file = await fiscalFile(db, actor, id, kind, documentStorage());
     return new Response(file.bytes as BodyInit, {
       headers: {
         'Content-Type': file.type,

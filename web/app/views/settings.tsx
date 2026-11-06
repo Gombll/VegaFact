@@ -3,10 +3,11 @@ import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Rows } from './shared';
+import { BrandSettings } from './brand-settings';
 import type { ViewContext } from './shared';
 
 export function SettingsView(ctx: ViewContext) {
-  const { ops, saving, can, open, run, fiscal, apiFactReady } = ctx;
+  const { ops, saving, can, open, run, fiscal, apiFactReady, reload, notice } = ctx;
   return (
     <Tabs defaultValue="empresa">
       <TabsList>
@@ -38,6 +39,7 @@ export function SettingsView(ctx: ViewContext) {
             ]}
           />
         </section>
+        <BrandSettings company={ops.company} canEdit={can('Empresa')} saving={saving} onEdit={() => open('Empresa')} reload={reload} notice={notice} />
       </TabsContent>
       <TabsContent value="usuarios">
         <section className="panel">

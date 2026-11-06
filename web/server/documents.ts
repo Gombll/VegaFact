@@ -2,6 +2,7 @@ import { AppError, text } from './core.ts';
 import { technicalRoles } from '../lib/maintenance.ts';
 import type { Actor, Database } from './core.ts';
 import { buildPdf } from './pdf.ts';
+import { loadBrand } from './pdf-brand.ts';
 import { serviceOrderPdf } from './service-documents.ts';
 import type { PdfSource } from './pdf.ts';
 // Each projection joins a different source document with its client.
@@ -36,6 +37,7 @@ export async function documentSource(
   actor: Actor,
   kind: string,
   id: string,
+  storage: Storage | null = null,
 ): Promise<{ source: PdfSource; revision: number }> {
   allowDocuments(actor, kind);
   if (
@@ -205,12 +207,9 @@ export async function documentSource(
     total = record.total_cents / 100;
     tax = total - subtotal;
     title = kind === 'sale' ? 'Comprobante de venta interno' : 'Cotización';
-    notes = [
-      kind === 'sale'
-        ? 'Condición de pago: ' + record.payment_condition
-        : 'Propuesta comercial sujeta a aceptación.',
-      'Este documento no reemplaza un comprobante electrónico autorizado.',
-    ];
+    notes = kind === 'sale'
+      ? ['Condición de pago: ' + record.payment_condition, 'Este documento no reemplaza un comprobante electrónico autorizado.']
+      : [];
     if (kind === 'sale' && record.state === 'Anulado') {
       const cancellation = await db
         .prepare('SELECT reason,date FROM sale_cancellation WHERE sale_id=?')
@@ -357,11 +356,7 @@ export async function documentSource(
       title,
       id,
       date: record!.date || record!.start_date,
-      company: {
-        name: company.name,
-        ruc: company.ruc,
-        address: company.address,
-      },
+      company: await loadBrand(db, storage),
       client: {
         name: record!.client_name,
         doc: record!.client_doc,
@@ -406,8 +401,8 @@ export async function createDocument(
   }
   const { bytes, revision } =
     kind === 'service-order'
-      ? await serviceOrderPdf(db, sourceId)
-      : await documentSource(db, actor, kind, sourceId).then(async ({ source, revision }) => ({ bytes: await buildPdf(source), revision }));
+      ? await serviceOrderPdf(db, sourceId, storage)
+      : await documentSource(db, actor, kind, sourceId, storage).then(async ({ source, revision }) => ({ bytes: await buildPdf(source), revision }));
   const sha = Array.from(
     new Uint8Array(
       await crypto.subtle.digest('SHA-256', bytes as BufferSource),

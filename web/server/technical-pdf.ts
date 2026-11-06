@@ -1,4 +1,6 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { BrandPdf, displayDate } from './pdf-brand.ts';
+import type { Brand } from './pdf-brand.ts';
 import type { PDFFont, PDFPage } from 'pdf-lib';
 import { clean } from './pdf.ts';
 import { qrMatrix } from '../lib/qr-matrix.ts';
@@ -6,11 +8,7 @@ import { qrMatrix } from '../lib/qr-matrix.ts';
 const A4: [number, number] = [595.28, 841.89];
 const mm = 72 / 25.4;
 const navy = rgb(0.08, 0.15, 0.25),
-  blue = rgb(0.18, 0.35, 0.8),
-  muted = rgb(0.39, 0.45, 0.55),
-  line = rgb(0.85, 0.88, 0.92),
-  pass = rgb(0.06, 0.45, 0.25),
-  fail = rgb(0.72, 0.13, 0.13);
+  muted = rgb(0.39, 0.45, 0.55);
 
 /** Draws a QR code with its 4-module quiet zone inside a `size` × `size` square whose bottom-left is (x, y). */
 export function drawQr(page: PDFPage, value: string, x: number, y: number, size: number) {
@@ -83,7 +81,7 @@ export async function buildBottleLabels(bottles: LabelBottle[], company: string)
 }
 
 export type ServiceReport = {
-  company: { name: string; ruc: string; address: string };
+  company: Brand;
   order: {
     id: string;
     type: string;
@@ -121,150 +119,88 @@ export type ServiceReport = {
  * recorded checklist, measurements and disposition) for one service order.
  */
 export async function buildServiceReport(source: ServiceReport) {
-  const pdf = await PDFDocument.create();
   const pending = source.order.state === 'Pendiente';
   const title = pending ? 'Orden de trabajo técnico' : 'Informe técnico';
-  pdf.setTitle(`${title} ${source.order.id}`);
-  pdf.setAuthor(source.company.name);
-  pdf.setSubject('Documento técnico generado por VegaFact');
-  const font = await pdf.embedFont(StandardFonts.Helvetica),
-    bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const pages: PDFPage[] = [];
-  let page = pdf.addPage(A4),
-    y = 0;
-  pages.push(page);
-  const text = (value: unknown, x: number, yy: number, size = 10, strong = false, color = navy) =>
-    page.drawText(clean(value), { x, y: yy, size, font: strong ? bold : font, color });
-  const header = () => {
-    page.drawRectangle({ x: 0, y: 815, width: A4[0], height: 27, color: blue });
-    text('VegaFact', 40, 779, 22, true, blue);
-    text(title, 40, 750, 16, true);
-    text(source.order.id, 40, 731, 10, true, muted);
-    y = 700;
-  };
-  const ensure = (needed: number) => {
-    if (y - needed >= 80) return;
-    page = pdf.addPage(A4);
-    pages.push(page);
-    header();
-    text('Continuación', 40, y, 9, false, muted);
-    y -= 22;
-  };
-  const section = (name: string) => {
-    ensure(40);
-    y -= 6;
-    text(name, 40, y, 12, true, blue);
-    y -= 8;
-    page.drawLine({ start: { x: 40, y }, end: { x: 555, y }, thickness: 0.5, color: line });
-    y -= 16;
-  };
-  // Two-column key/value facts.
-  const facts = (pairs: [string, string][]) => {
-    for (let i = 0; i < pairs.length; i += 2) {
-      ensure(18);
-      for (const [column, pair] of [pairs[i], pairs[i + 1]].entries()) {
-        if (!pair) continue;
-        const x = column === 0 ? 40 : 300;
-        text(pair[0], x, y, 8.5, false, muted);
-        text(pair[1] || '—', x + 110, y, 9.5, true);
-      }
-      y -= 17;
-    }
-  };
-  header();
-  drawQr(page, source.bottle.id, 475, 712, 80);
-  text(source.company.name, 40, y, 11, true);
-  y -= 15;
-  text('RUC: ' + (source.company.ruc || 'Sin configurar') + (source.company.address ? ' · ' + source.company.address : ''), 40, y, 9, false, muted);
-  y -= 20;
+  const doc = await BrandPdf.create(source.company, { label: title.toUpperCase(), code: source.order.id, detail: source.order.state }, {
+    title: `${title} ${source.order.id}`,
+    subject: 'Documento técnico',
+  });
 
-  section('Botella');
-  facts([
+  // The bottle's QR sits beside its facts, so the printed sheet can be matched to the cylinder.
+  doc.section('Botella');
+  const qrTop = doc.y + 8;
+  drawQr(doc.page, source.bottle.id, 491, qrTop - 64, 64);
+  doc.facts([
     ['Código', source.bottle.id],
     ['Gas permitido', source.bottle.gas],
     ['Capacidad', source.bottle.capacity],
     ['Propietario', source.bottle.owner],
     ['Serie / marca', [source.bottle.serial, source.bottle.brand].filter(Boolean).join(' · ')],
-    ['Fabricación', source.bottle.manufactured],
-    ['Última prueba hidr.', source.bottle.lastTest],
-    ['Vence prueba hidr.', source.bottle.date],
-  ]);
+    ['Fabricación', displayDate(source.bottle.manufactured)],
+    ['Última prueba hidr.', displayDate(source.bottle.lastTest)],
+    ['Vence prueba hidr.', displayDate(source.bottle.date)],
+  ], { columns: [40, 262], labelWidth: 92 });
+  doc.y = Math.min(doc.y, qrTop - 72);
 
-  section('Trabajo');
-  facts([
+  doc.section('Trabajo');
+  doc.facts([
     ['Tipo', source.order.type],
     ['Técnico', source.order.technician],
-    ['Programado', source.order.date],
-    ['Realizado', pending ? '' : source.order.completedDate || source.order.date],
+    ['Programado', displayDate(source.order.date)],
+    ['Realizado', pending ? '' : displayDate(source.order.completedDate || source.order.date)],
     ['Estado', source.order.state],
     ['Destino', source.order.disposition],
   ]);
 
-  section('Lista de verificación');
+  doc.section('Lista de verificación');
   const options = ['Conforme', 'No conforme', 'No aplica'];
   for (const check of source.checklist) {
-    ensure(22);
-    text(check.item, 40, y, 9.5);
+    doc.ensure(22);
+    doc.text(check.item, 40, doc.y, { size: 9, maxWidth: pending ? 320 : 400 });
     if (pending) {
       options.forEach((option, i) => {
-        const x = 370 + i * 62;
-        page.drawRectangle({ x, y: y - 1, width: 8, height: 8, borderColor: navy, borderWidth: 0.7 });
-        text(option, x + 11, y, 7.5, false, muted);
+        const x = 372 + i * 62;
+        doc.page.drawRectangle({ x, y: doc.y - 1, width: 8, height: 8, borderColor: doc.ink, borderWidth: 0.7 });
+        doc.text(option, x + 11, doc.y, { size: 7.5, color: doc.muted });
       });
     } else {
       const value = check.result ?? 'Sin registro';
-      text(value, 450, y, 9.5, true, value === 'Conforme' ? pass : value === 'No conforme' ? fail : muted);
+      doc.right(value, 555, doc.y, { size: 9, strong: true, color: value === 'Conforme' ? doc.ok : value === 'No conforme' ? doc.danger : doc.muted });
     }
-    y -= 9;
-    page.drawLine({ start: { x: 40, y }, end: { x: 555, y }, thickness: 0.4, color: line });
-    y -= 13;
+    doc.y -= 9;
+    doc.line();
+    doc.y -= 13;
   }
 
   if (source.hydrostatic) {
-    section('Mediciones de la prueba hidrostática');
+    doc.section('Mediciones de la prueba hidrostática');
     const blank = '______________';
-    facts([
+    doc.facts([
       ['Presión de prueba', source.order.testPressure != null ? `${source.order.testPressure} bar` : pending ? blank + ' bar' : ''],
-      [
-        'Expansión permanente',
-        source.order.permanentExpansion != null ? `${source.order.permanentExpansion} %` : pending ? blank + ' %' : '',
-      ],
-    ]);
-    ensure(14);
-    text(`Límite de aprobación: expansión permanente de hasta ${source.maxExpansion} % de la expansión total.`, 40, y, 8.5, false, muted);
-    y -= 18;
+      ['Expansión permanente', source.order.permanentExpansion != null ? `${source.order.permanentExpansion} %` : pending ? blank + ' %' : ''],
+    ], { labelWidth: 110 });
+    doc.paragraph(`Límite de aprobación: expansión permanente de hasta ${source.maxExpansion} % de la expansión total.`, { size: 8, color: doc.muted });
   }
 
-  section(pending ? 'Resultado (completar)' : 'Resultado');
+  doc.section(pending ? 'Resultado (completar)' : 'Resultado');
   if (pending) {
     for (const label of ['Resultado: Aprobado / Rechazado', 'Destino si se rechaza: Reparar / Retirar de servicio', 'Observaciones:']) {
-      ensure(30);
-      text(label, 40, y, 9.5);
-      y -= 24;
-      page.drawLine({ start: { x: 40, y: y + 8 }, end: { x: 555, y: y + 8 }, thickness: 0.4, color: muted });
+      doc.ensure(30);
+      doc.text(label, 40, doc.y, { size: 9 });
+      doc.y -= 24;
+      doc.line(doc.y + 8, 40, 555, doc.muted, 0.4);
     }
   } else {
-    ensure(20);
-    text(source.order.result, 40, y, 10.5, true, source.order.result.startsWith('Rechazado') ? fail : pass);
-    y -= 20;
-    facts([
-      [source.hydrostatic ? 'Próxima prueba hidr.' : 'Próxima inspección', source.order.nextDate],
-      ['Próxima inspección', source.hydrostatic ? source.bottle.nextInspection : ''],
+    doc.ensure(20);
+    doc.text(source.order.result, 40, doc.y, { size: 10.5, strong: true, color: source.order.result.startsWith('Rechazado') ? doc.danger : doc.ok });
+    doc.y -= 20;
+    doc.facts([
+      [source.hydrostatic ? 'Próxima prueba hidr.' : 'Próxima inspección', displayDate(source.order.nextDate)],
+      ['Próxima inspección', source.hydrostatic ? displayDate(source.bottle.nextInspection) : ''],
       ...(source.order.lot ? ([['Lote de gas', source.order.lot], ['Cantidad cargada', String(source.order.gasQuantity)]] as [string, string][]) : []),
-    ]);
+    ], { labelWidth: 110 });
   }
 
-  ensure(90);
-  y -= 50;
-  page.drawLine({ start: { x: 45, y }, end: { x: 250, y }, thickness: 0.5, color: muted });
-  page.drawLine({ start: { x: 320, y }, end: { x: 550, y }, thickness: 0.5, color: muted });
-  text('Técnico responsable', 95, y - 15, 9);
-  text('Supervisión / control de calidad', 360, y - 15, 9);
-
-  pages.forEach((p, index) => {
-    p.drawLine({ start: { x: 40, y: 60 }, end: { x: 555, y: 60 }, thickness: 0.5, color: line });
-    p.drawText('VegaFact - Documento técnico interno.', { x: 40, y: 44, size: 8, font, color: muted });
-    p.drawText(`${index + 1} / ${pages.length}`, { x: 520, y: 44, size: 8, font, color: muted });
-  });
-  return pdf.save();
+  doc.signatures('Técnico responsable', 'Supervisión · control de calidad');
+  return doc.save(`${title} ${source.order.id} · Documento técnico interno.`);
 }

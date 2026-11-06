@@ -156,6 +156,16 @@ export type Operations = {
     series: string;
     tax: number;
     contract_terms?: string;
+    /** Printed-document branding (absent in older states). */
+    brand_color?: string;
+    phone?: string;
+    email?: string;
+    website?: string;
+    bank_accounts?: string;
+    quote_validity_days?: number;
+    quote_terms?: string;
+    document_note?: string;
+    logo_key?: string | null;
   };
 };
 export const operationSeed: Operations = {

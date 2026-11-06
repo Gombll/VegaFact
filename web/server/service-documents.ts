@@ -4,11 +4,13 @@ import { buildServiceReport } from './technical-pdf.ts';
 import type { ServiceReport } from './technical-pdf.ts';
 import { checklists, maxPermanentExpansion } from '../lib/maintenance.ts';
 import type { WorkType } from '../lib/maintenance.ts';
+import { loadBrand } from './pdf-brand.ts';
+import type { Storage } from './documents.ts';
 // Projections of service_order, bottle and company_settings rows.
 // oxlint-disable-next-line typescript/no-explicit-any
 type Row = Record<string, any>;
 
-export async function serviceOrderPdf(db: Database, id: string) {
+export async function serviceOrderPdf(db: Database, id: string, storage: Storage | null = null) {
   const company = await db.prepare("SELECT * FROM company_settings WHERE id='main'").first<Row>();
   if (!company) throw new AppError('Empresa sin configurar.', 503);
   const order = await db.prepare('SELECT * FROM service_order WHERE id=?').bind(id).first<Row>();
@@ -25,7 +27,7 @@ export async function serviceOrderPdf(db: Database, id: string) {
         ? recorded
         : template.map((item) => ({ item, result: null }));
   const source: ServiceReport = {
-    company: { name: company.name, ruc: company.ruc, address: company.address },
+    company: await loadBrand(db, storage),
     order: {
       id: order.id,
       type: order.type,

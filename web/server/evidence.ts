@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { BrandPdf, displayDate, loadBrand } from './pdf-brand.ts';
 import { AppError, choice, text } from './core.ts';
 import type { Actor, Database } from './core.ts';
 import type { Storage } from './documents.ts';
-type Attachment = { bytes: Uint8Array; type: string };
-function attachment(value: unknown, max: number): Attachment | null {
+export type Attachment = { bytes: Uint8Array; type: string };
+/** A PNG or JPEG sent as a data URL, checked by its signature and its declared size. */
+export function attachment(value: unknown, max: number, maxSide = 6000): Attachment | null {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string' || value.length > Math.ceil(max * 4 / 3) + 100) throw new AppError('La imagen supera el tamaño permitido.');
   const match = /^data:image\/(png|jpeg);base64,([a-zA-Z0-9+/]+={0,2})$/.exec(value);
@@ -37,7 +38,7 @@ function attachment(value: unknown, max: number): Attachment | null {
       offset += length;
     }
   }
-  if (!width || !height || width > 6000 || height > 6000 || width * height > 12000000) throw new AppError('Usa una imagen de hasta 12 megapíxeles y 6000 píxeles por lado.');
+  if (!width || !height || width > maxSide || height > maxSide || width * height > 12000000) throw new AppError(`Usa una imagen de hasta 12 megapíxeles y ${maxSide} píxeles por lado.`);
   return { bytes: b, type: 'image/' + match[1] };
 }
 export async function createEvidence(db: Database, storage: Storage, actor: Actor, input: unknown) {
@@ -58,42 +59,50 @@ export async function createEvidence(db: Database, storage: Storage, actor: Acto
   if (!row) throw new AppError('Confirma la entrega antes de agregar evidencia.');
   const company = await db.prepare("SELECT name,revision FROM company_settings WHERE id='main'").first<{ name: string; revision: number }>();
   if (!company) throw new AppError('Empresa no configurada.');
-  const created = new Date().toISOString(), pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica);
-  let page = pdf.addPage(), y = 780;
-  const clean = (s: string) => s.replace(/[^\x20-\x7e\xa0-\xff]/g, ' ');
-  const line = (s: string, size = 11) => {
-    const words = clean(s).split(/\s+/); let current = '';
-    for (const word of words.flatMap((w) => w.match(/.{1,65}/g) || [])) {
-      if (font.widthOfTextAtSize(current + ' ' + word, size) > 495 && current) { draw(current); current = word; } else current += (current ? ' ' : '') + word;
-    }
-    draw(current); y -= 8;
-    function draw(value: string) { if (y < 65) { page = pdf.addPage(); y = 780; } page.drawText(value, { x: 50, y, font, size, color: rgb(0.12, 0.18, 0.27) }); y -= size + 6; }
-  };
-  line(company.name, 20); line('Constancia interna de entrega', 16); line('Registro: ' + id); line('Entrega: ' + delivery); line('Cliente: ' + row.client); line('Dirección: ' + row.address); line('Botella: ' + row.bottle_id + ' · Alquiler: ' + row.rental_id); line('Fecha de entrega: ' + (row.confirmed_date || row.date)); line('Recibió: ' + receiver, 13);
+  const created = new Date().toISOString();
+  const doc = await BrandPdf.create(await loadBrand(db, storage), { label: 'CONSTANCIA DE ENTREGA', code: delivery }, { title: 'Constancia de entrega ' + delivery, subject: 'Constancia interna de entrega' });
+  doc.section('Entrega');
+  doc.facts([
+    ['Cliente', row.client],
+    ['Fecha de entrega', displayDate(row.confirmed_date || row.date)],
+    ['Dirección', row.address],
+    ['Botella', row.bottle_id],
+    ['Alquiler', row.rental_id],
+    ['Registro', id],
+  ], { labelWidth: 84 });
+  doc.section('Recepción');
+  doc.facts([['Recibió', receiver], ['Registrado por', actor.name]], { labelWidth: 84 });
+  doc.paragraph('Observaciones: ' + (note || 'Sin observaciones'), { size: 9 });
   const drawn = signatureMethod === 'Trazada en pantalla' ? signature : null;
   if (drawn) {
     try {
-      const image = await pdf.embedPng(drawn.bytes), size = image.scaleToFit(260, 110);
-      if (y - size.height - 40 < 65) { page = pdf.addPage(); y = 780; }
-      page.drawImage(image, { x: 50, y: y - size.height, width: size.width, height: size.height });
-      y -= size.height + 4;
-      page.drawLine({ start: { x: 50, y }, end: { x: 310, y }, thickness: 0.6, color: rgb(0.45, 0.5, 0.58) });
-      y -= 14;
-      line('Firma trazada en pantalla por ' + receiver + '. Imagen sin certificación digital.', 9);
+      const image = await doc.pdf.embedPng(drawn.bytes), size = image.scaleToFit(260, 110);
+      doc.ensure(size.height + 50);
+      doc.y -= 8;
+      doc.page.drawImage(image, { x: 48, y: doc.y - size.height, width: size.width, height: size.height });
+      doc.y -= size.height + 4;
+      doc.line(doc.y, 48, 308, doc.muted);
+      doc.y -= 13;
+      doc.text('Firma trazada en pantalla por ' + receiver + '. Imagen sin certificación digital.', 48, doc.y, { size: 8, color: doc.muted, maxWidth: 507 });
+      doc.y -= 16;
     } catch { throw new AppError('No se pudo leer la firma trazada. Bórrala y vuelve a firmar.'); }
-  } line('Registrado por: ' + actor.name); line('Fecha de registro (UTC): ' + created); line('Observaciones: ' + (note || 'Sin observaciones')); line('Documento interno. No es un comprobante SUNAT ni una firma digital certificada.', 9);
+  }
+  doc.paragraph('Fecha de registro (UTC): ' + created, { size: 8, color: doc.muted });
   try {
     for (const [label, file] of [['Fotografía adjunta', photo], ['Firma adjunta', drawn ? null : signature]] as const) {
       if (!file) continue;
-      const image = file.type === 'image/png' ? await pdf.embedPng(file.bytes) : await pdf.embedJpg(file.bytes);
-      const sheet = pdf.addPage(), dimensions = image.scaleToFit(495, 650);
-      sheet.drawText(label, { x: 50, y: 785, font, size: 16 }); sheet.drawText('Entrega: ' + clean(delivery), { x: 50, y: 760, font, size: 10 });
-      sheet.drawImage(image, { x: 50, y: 740 - dimensions.height, width: dimensions.width, height: dimensions.height });
+      const image = file.type === 'image/png' ? await doc.pdf.embedPng(file.bytes) : await doc.pdf.embedJpg(file.bytes);
+      doc.ensure(Number.POSITIVE_INFINITY);
+      doc.section(label);
+      const dimensions = image.scaleToFit(515, doc.y - doc.bottom - 10);
+      doc.page.drawImage(image, { x: 40, y: doc.y - dimensions.height, width: dimensions.width, height: dimensions.height });
+      doc.y -= dimensions.height + 10;
     }
   } catch { throw new AppError('No se pudo leer la imagen. Vuelve a guardarla como PNG o JPEG.'); }
+  const bytes = await doc.save('Constancia interna de entrega ' + delivery + ' · No es un comprobante SUNAT ni una firma digital certificada.');
   const root = 'evidence/' + id + '/' + crypto.randomUUID(), keys = [root + '.pdf', ...(photo ? [root + '-photo'] : []), ...(signature ? [root + '-signature'] : [])];
   try {
-    await storage.put(keys[0], await pdf.save(), { httpMetadata: { contentType: 'application/pdf' } });
+    await storage.put(keys[0], bytes, { httpMetadata: { contentType: 'application/pdf' } });
     if (photo) await storage.put(root + '-photo', photo.bytes, { httpMetadata: { contentType: photo.type } });
     if (signature) await storage.put(root + '-signature', signature.bytes, { httpMetadata: { contentType: signature.type } });
     await db.batch([

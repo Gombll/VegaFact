@@ -79,6 +79,29 @@ export async function administrationCommand(ctx: CommandContext) {
       throw new AppError(
         'No se puede cambiar la serie después de registrar ventas.',
       );
+    // Printed-document branding. Older clients do not send these fields: keep what is stored.
+    const kept = (key: string, column: string, max: number) => (p[key] === undefined ? String(company[column] ?? '') : s(key, max, true));
+    const color = p.brandColor === undefined ? String(company.brand_color) : s('brandColor', 7).toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(color)) throw new AppError('Elige un color de marca válido.');
+    const email = kept('documentEmail', 'email', 254).toLowerCase();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AppError('El correo de los documentos no es válido.');
+    let website = kept('website', 'website', 200);
+    if (website && !/^https?:\/\//i.test(website)) website = 'https://' + website;
+    if (website && !/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(website)) throw new AppError('La página web no es válida.');
+    const validity = p.quoteValidityDays === undefined ? Number(company.quote_validity_days) : n('quoteValidityDays', 1, 365);
+    if (!Number.isInteger(validity)) throw new AppError('La validez de la cotización es un número entero de días (1 a 365).');
+    add(
+      'UPDATE company_settings SET brand_color=?,phone=?,email=?,website=?,bank_accounts=?,quote_validity_days=?,quote_terms=?,document_note=? WHERE id=?',
+      color,
+      kept('phone', 'phone', 60),
+      email,
+      website,
+      kept('bankAccounts', 'bank_accounts', 600),
+      validity,
+      kept('quoteTerms', 'quote_terms', 1000),
+      kept('documentNote', 'document_note', 500),
+      'main',
+    );
     add(
       'UPDATE company_settings SET name=?,ruc=?,address=?,warehouse=?,series=?,tax=?,contract_terms=? WHERE id=?',
       s('name'),

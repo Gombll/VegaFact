@@ -238,6 +238,28 @@ option { color: var(--k-ink); background: #fff; }
 .form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; padding-top: 14px; margin-top: 4px; border-top: 1px solid var(--k-rule); }
 .wide-field { grid-column: 1 / -1; }
 .wide-field textarea { min-height: 110px; }
+.record-form > .form-section { grid-column: 1 / -1; margin: 10px 0 -4px; padding-top: 16px; border-top: 1px solid var(--k-rule); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--k-ink-2); }
+.color-field { display: flex; align-items: center; gap: 10px; }
+.color-field input[type='color'] { width: 64px; height: 36px; padding: 3px; border: 1px solid var(--k-edge); border-radius: var(--k-radius); background: var(--k-card); cursor: pointer; }
+
+/* Configuración → Documentos impresos */
+.brand-settings { margin-top: 16px; }
+.brand-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.brand-grid { display: grid; grid-template-columns: minmax(220px, 280px) 1fr; gap: 24px; align-items: start; }
+.brand-logo { display: grid; gap: 10px; }
+.brand-logo .info-note { padding: 0; margin: 0; }
+.brand-logo-frame { display: grid; place-items: center; height: 120px; padding: 14px; border: 1px solid var(--k-edge); border-top: 6px solid; border-radius: var(--k-radius); background: #fff; }
+.brand-logo-frame img { max-width: 100%; max-height: 88px; object-fit: contain; }
+.brand-logo-frame span { color: var(--k-ink-3); font-size: 0.8125rem; }
+.brand-facts { display: grid; margin: 0; border-top: 1px solid var(--k-rule); }
+.brand-facts > div { display: grid; grid-template-columns: 190px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--k-rule); }
+.brand-facts dt { color: var(--k-ink-2); font-size: 0.8125rem; }
+.brand-facts dd { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 0.875rem; white-space: pre-line; overflow-wrap: anywhere; }
+.brand-swatch { width: 18px; height: 18px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12); flex: none; }
+@media (max-width: 720px) {
+  .brand-grid { grid-template-columns: 1fr; }
+  .brand-facts > div { grid-template-columns: 1fr; gap: 2px; }
+}
 .client-ruc-lookup { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: -8px; color: var(--k-ink-2); font-size: 0.8125rem; }
 .client-ruc-lookup output { flex-basis: 100%; }
 .access-match-error { color: var(--k-rule-red-ink); font-size: 0.8125rem; }

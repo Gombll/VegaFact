@@ -411,6 +411,30 @@ export function RecordForm(ctx: ViewContext) {
               <textarea name="contractTerms" maxLength={4000} rows={5} defaultValue={ops.company.contract_terms ?? ''} placeholder="Responsabilidad por daños o pérdida, uso permitido, plazos de devolución, penalidades…" />
             </label>
             <p className="info-note">Se imprimen en cada contrato de alquiler, después de las condiciones propias del alquiler. Revísalas con tu asesor legal.</p>
+            <h3 className="form-section">Documentos impresos</h3>
+            <label>
+              Color de marca
+              <span className="color-field">
+                <input type="color" name="brandColor" defaultValue={ops.company.brand_color ?? '#1f3a5f'} aria-describedby="brand-color-note" />
+              </span>
+            </label>
+            <Field name="quoteValidityDays" label="Validez de la cotización (días)" type="number" min="1" max={365} step="1" defaultValue={ops.company.quote_validity_days ?? 15} />
+            <Field name="phone" label="Teléfono" type="tel" maxLength={60} required={false} defaultValue={ops.company.phone ?? ''} />
+            <Field name="documentEmail" label="Correo de contacto" type="email" maxLength={254} required={false} defaultValue={ops.company.email ?? ''} />
+            <Field name="website" label="Página web" maxLength={200} required={false} defaultValue={ops.company.website ?? ''} />
+            <label className="wide-field">
+              Cuentas bancarias para pago
+              <textarea name="bankAccounts" maxLength={600} rows={3} defaultValue={ops.company.bank_accounts ?? ''} placeholder={'BCP Soles 191-1234567-0-12 · CCI 002-191-001234567012-55\nBBVA Soles 0011-0123-0100012345'} />
+            </label>
+            <label className="wide-field">
+              Condiciones de la cotización
+              <textarea name="quoteTerms" maxLength={1000} rows={3} defaultValue={ops.company.quote_terms ?? ''} placeholder="Precios incluyen IGV. Entrega en 24 horas en Lima Metropolitana. Pago al contado o crédito aprobado…" />
+            </label>
+            <label className="wide-field">
+              Nota libre en los documentos
+              <textarea name="documentNote" maxLength={500} rows={2} defaultValue={ops.company.document_note ?? ''} placeholder="Gracias por su preferencia. Horario de atención: lunes a sábado de 8:00 a 18:00." />
+            </label>
+            <p className="info-note" id="brand-color-note">El color se usa en la franja superior, títulos y tablas. Si es muy claro, el texto se oscurece solo para que se lea bien. Las cuentas se imprimen en facturas, boletas, cotizaciones, ventas, contratos y estados de cuenta; la nota, en los documentos que se entregan al cliente.</p>
           </>
         )}
         <div className="form-actions">

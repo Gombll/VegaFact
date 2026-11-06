@@ -319,6 +319,41 @@ try {
   await run('backend-a','Empresa',{name:'Backend A',ruc:'20100070970',address:'Lima',warehouse:'Principal',series,tax:18,contractTerms:'El cliente responde por daños y pérdida del cilindro.'});
   await run('backend-a','Empresa',{name:'Backend A',ruc:'20100070970',address:'Lima',warehouse:'Principal',series,tax:18});
   assert.equal((await snapshot('backend-a')).ops.company.contract_terms,'El cliente responde por daños y pérdida del cilindro.');
+  // Printed-document branding: validated settings, the logo and the brand on every document.
+  const baseCompany={name:'Backend A',ruc:'20100070970',address:'Av. Argentina 2450, Callao',warehouse:'Principal',series,tax:18};
+  await assert.rejects(run('backend-a','Empresa',{...baseCompany,brandColor:'red'}),/color de marca/);
+  await assert.rejects(run('backend-a','Empresa',{...baseCompany,documentEmail:'ventas@'}),/correo de los documentos/);
+  await assert.rejects(run('backend-a','Empresa',{...baseCompany,quoteValidityDays:'0'}),/fuera de rango/);
+  await run('backend-a','Empresa',{...baseCompany,brandColor:'#F2C200',phone:'(01) 555-0101',documentEmail:'Ventas@Example.invalid',website:'vega.example',bankAccounts:'BCP Soles 191-1234567-0-12 · CCI 002-191-001234567012-55',quoteValidityDays:'30',quoteTerms:'Precios incluyen IGV. Entrega en 24 horas.',documentNote:'Gracias por su preferencia ✓ 😀 — Ω ₂'});
+  let branded=(await snapshot('backend-a')).ops.company;
+  assert.deepEqual([branded.brand_color,branded.email,branded.website,branded.quote_validity_days],['#f2c200','ventas@example.invalid','https://vega.example',30]);
+  await run('backend-a','Empresa',baseCompany); // an older client keeps the stored branding
+  assert.equal((await snapshot('backend-a')).ops.company.bank_accounts,branded.bank_accounts);
+  const {setCompanyLogo,removeCompanyLogo,companyLogo,brandPreview}=await import('../server/branding.ts');
+  await assert.rejects(context('backend-a',(db,actor)=>setCompanyLogo(db,storage,{...actor,role:'Vendedor'},{image:png(10,10)})),/administrador/);
+  await assert.rejects(context('backend-a',(db,actor)=>setCompanyLogo(db,storage,actor,{image:'data:text/plain;base64,aGk='})),/PNG o JPEG/);
+  await context('backend-a',(db,actor)=>setCompanyLogo(db,storage,actor,{image:png(300,100)}));
+  const firstLogo=(await snapshot('backend-a')).ops.company.logo_key;
+  assert.match(firstLogo,/^branding\/logo-[0-9a-f-]{36}\.png$/); assert.ok(files.has(firstLogo));
+  await context('backend-a',(db,actor)=>setCompanyLogo(db,storage,actor,{image:png(240,80)}));
+  branded=(await snapshot('backend-a')).ops.company;
+  assert.notEqual(branded.logo_key,firstLogo); assert.ok(!files.has(firstLogo),'the replaced logo file is removed');
+  assert.equal((await context('backend-a',(db)=>companyLogo(db,storage))).type,'image/png');
+  const hasImage=(bytes)=>Buffer.from(bytes).includes('/Subtype /Image');
+  const quotePdf=await context('backend-a',async(db,actor)=>buildPdf((await documentSource(db,actor,'quote',quote,storage)).source));
+  assert.equal((await PDFDocument.load(quotePdf)).getTitle(),'Cotización '+quote); assert.ok(hasImage(quotePdf),'logo on the quotation');
+  const quoteSource=(await context('backend-a',(db,actor)=>documentSource(db,actor,'quote',quote,storage))).source;
+  assert.equal(quoteSource.company.quoteValidityDays,30); assert.equal(quoteSource.company.color,'#f2c200');
+  const many={...quoteSource,rows:Array.from({length:45},(_,i)=>({description:'Línea '+(i+1)+' — cilindro de oxígeno medicinal con válvula y capuchón',quantity:1,price:10,discount:0,total:10}))};
+  assert.ok((await PDFDocument.load(await buildPdf(many))).getPageCount()>=2,'long documents continue on more pages');
+  const preview=await context('backend-a',(db,actor)=>brandPreview(db,storage,actor));
+  assert.ok(hasImage(preview));
+  await context('backend-a',(db,actor)=>removeCompanyLogo(db,storage,actor));
+  assert.equal((await snapshot('backend-a')).ops.company.logo_key,null); assert.ok(!files.has(branded.logo_key));
+  assert.ok(!hasImage(await context('backend-a',(db,actor)=>brandPreview(db,storage,actor))),'without a logo the documents print without it');
+  await context('backend-a',(db,actor)=>setCompanyLogo(db,storage,actor,{image:png(240,80)}));
+  const dump=(name,bytes)=>{ if(process.env.VF_DUMP_DIR) writeFileSync(join(process.env.VF_DUMP_DIR,name),bytes); };
+  dump('cotizacion.pdf',quotePdf); dump('cotizacion-larga.pdf',await buildPdf(many)); dump('ejemplo.pdf',preview);
   const contract=await context('backend-a',(db,actor)=>documentSource(db,actor,'rental',rental));
   assert.ok(contract.source.notes.some(n=>n.startsWith('Condiciones generales: El cliente responde')));
   st=await snapshot('backend-a');
@@ -492,7 +527,8 @@ try {
     assert.equal(new TextDecoder().decode(xml.bytes),'<Invoice/>');
     assert.equal(xml.filename,'F001-100-xml.xml');
     // Printed representation: built locally from the issued payload, with the SUNAT QR content.
-    const printed=await context('backend-a',(db,actor)=>fiscalFile(db,actor,issued.id,'pdf'));
+    const printed=await context('backend-a',(db,actor)=>fiscalFile(db,actor,issued.id,'pdf',storage));
+    assert.ok(hasImage(printed.bytes),'logo on the invoice'); dump('factura.pdf',printed.bytes);
     assert.deepEqual([printed.type,printed.filename],['application/pdf','F001-00000100.pdf']);
     const printedPdf=await PDFDocument.load(printed.bytes);
     assert.equal(printedPdf.getTitle(),'FACTURA ELECTRÓNICA F001-00000100');
@@ -726,7 +762,8 @@ try {
     assert.deepEqual([fromTransfer.reason,fromTransfer.originWarehouse],['04',st.transfers[0].origin]);
   }
   await assert.rejects(context('backend-a',(db)=>suggestGuide(db,'sale','no-existe')),/inexistente/);
-  const guidePrint=await context('backend-a',(db)=>guidePdf(db,publicGuide.id));
+  const guidePrint=await context('backend-a',(db)=>guidePdf(db,publicGuide.id,storage));
+  assert.ok(hasImage(guidePrint.bytes),'logo on the guide'); dump('guia.pdf',guidePrint.bytes);
   const guideDoc=await PDFDocument.load(guidePrint.bytes);
   assert.match(guideDoc.getTitle(),/borrador/);
   if(process.env.VF_DUMP_GUIDE) writeFileSync(process.env.VF_DUMP_GUIDE,guidePrint.bytes);
